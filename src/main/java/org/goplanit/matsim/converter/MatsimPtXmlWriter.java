@@ -673,7 +673,7 @@ class MatsimPtXmlWriter {
         Paths.get(matsimWriter.getSettings().getOutputDirectory(),
             matsimWriter.getSettings().getFileName().concat(MatsimWriter.DEFAULT_FILE_NAME_EXTENSION));
     Pair<XMLStreamWriter,Writer> xmlFileWriterPair = PlanitXmlWriterUtils.createXMLWriter(
-        matsimNetworkPath, zoningWriterSettings.isWriteAsGZip());
+        matsimNetworkPath, matsimWriter.getSettings().isWriteAsGZip());
 
     try {
       /* start */

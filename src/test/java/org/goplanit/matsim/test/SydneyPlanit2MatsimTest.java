@@ -4,9 +4,11 @@ import org.goplanit.converter.intermodal.IntermodalConverterFactory;
 import org.goplanit.io.converter.intermodal.PlanitIntermodalReaderFactory;
 import org.goplanit.logging.Logging;
 import org.goplanit.matsim.converter.MatsimIntermodalWriterFactory;
+import org.goplanit.matsim.converter.MatsimWriter;
 import org.goplanit.matsim.converter.network.MatsimNetworkWriterStats;
 import org.goplanit.matsim.util.MatsimAssertionUtils;
 import org.goplanit.matsim.util.MatsimBuiltInMode;
+import org.goplanit.utils.exceptions.PlanItException;
 import org.goplanit.utils.id.IdGenerator;
 import org.goplanit.utils.locale.CountryNames;
 import org.goplanit.utils.network.layer.macroscopic.intersection.IntersectionSegmentKind;
@@ -14,11 +16,14 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -179,6 +184,29 @@ public class SydneyPlanit2MatsimTest {
       LOGGER.severe( e.getMessage());
       fail(e.getMessage());
     }
+  }
+
+  /**
+   * Written with its services, the transit schedule is the services writer's file, so it is gzipped as the services
+   * settings say, whatever the zoning settings say
+   *
+   * @param outputDirectory to write to
+   * @throws PlanItException when the conversion fails
+   */
+  @Test
+  public void testPlanit2MatsimWithServicesScheduleGzippedAsServicesSettingsSay(@TempDir Path outputDirectory)
+      throws PlanItException {
+    var planitReader = PlanitIntermodalReaderFactory.create(SYDNEYCBD_PLANIT.toAbsolutePath().toString());
+    var matsimWriter = MatsimIntermodalWriterFactory.create(outputDirectory.toString(), CountryNames.AUSTRALIA);
+    matsimWriter.getSettings().setWriteAsGZip(false);
+    matsimWriter.getSettings().getZoningSettings().setWriteAsGZip(true);
+
+    IntermodalConverterFactory.create(planitReader, matsimWriter).convertWithServices();
+
+    var scheduleFile = outputDirectory.resolve(
+        matsimWriter.getSettings().getPtServicesSettings().getFileName() + MatsimWriter.DEFAULT_FILE_NAME_EXTENSION);
+    assertTrue(Files.exists(scheduleFile));
+    assertFalse(Files.exists(Path.of(scheduleFile + ".gz")));
   }
   
 }
