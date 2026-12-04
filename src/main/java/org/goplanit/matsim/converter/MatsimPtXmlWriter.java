@@ -55,7 +55,20 @@ class MatsimPtXmlWriter {
   
   /** Logger to use */
   private static final Logger LOGGER = Logger.getLogger(MatsimPtXmlWriter.class.getCanonicalName());
-  
+
+  /**
+   * The label a MATSim transit line is named by and its routes are described by: the routed service's name and name
+   * description joined, such as {@code 431,"City Martin Place to Glebe Point"}, so the label alone tells apart services
+   * sharing a name
+   *
+   * @param routedService to label
+   * @return the label, null when the routed service has neither a name nor a name description
+   */
+  private static String createLabel(RoutedService routedService) {
+    return routedService.hasName() || routedService.hasNameDescription() ?
+        routedService.getNameAndNameDescription() : null;
+  }
+
   /** the zoning writer used for the MATSim pt component*/
   private final MatsimWriter<?> matsimWriter;
   
@@ -126,10 +139,11 @@ class MatsimPtXmlWriter {
           oppositeDirLinkSegment==null ||
               !oppositeDirLinkSegment.equals(originalAccessLinkSegment) || allowStopFacilityUTurn);
 
-      var stopFacilityAccessLinkSegment = IterableUtils.asStream(accessNode.<MacroscopicLinkSegment>getEntryLinkSegments()).filter(
-          ls -> oppDirAccessLinkSegmentAllowed.apply(
-              ls.getOppositeDirectionSegment()) &&
-              stopFacilityIdHelper.hasStopFacilityId(accessNode, ls, routedService.getMode())).findFirst();
+      var stopFacilityAccessLinkSegment = IterableUtils.asStream(
+              accessNode.<MacroscopicLinkSegment>getEntryLinkSegments())
+          .filter(ls -> oppDirAccessLinkSegmentAllowed.apply(ls.getOppositeDirectionSegment()) &&
+              stopFacilityIdHelper.hasStopFacilityId(accessNode, ls, routedService.getMode()))
+          .findFirst();
       if(stopFacilityAccessLinkSegment.isPresent()){
         // update
         accessLinkSegment = stopFacilityAccessLinkSegment.get();
@@ -348,7 +362,8 @@ class MatsimPtXmlWriter {
       matsimWriter.writeStartElement(xmlWriter, MatsimTransitElements.TRANSIT_ROUTE, true);
 
       /*id */
-      xmlWriter.writeAttribute(MatsimAttributes.ID, String.valueOf(uniqueReltimingSeqCounter)); // we can't use schedule id because a PLANit schedule might occur in multiple places due to its higher flexibility
+      // we can't use schedule id because a PLANit schedule might occur in multiple places due to its higher flexibility
+      xmlWriter.writeAttribute(MatsimAttributes.ID, String.valueOf(uniqueReltimingSeqCounter));
       PlanitXmlWriterUtils.writeNewLine(xmlWriter);
 
       /* transportMode */
@@ -357,9 +372,10 @@ class MatsimPtXmlWriter {
       writerStats.incrementTransitRoutesWritten(mappedMode);
 
       /* description */
-      if(routedService.hasName()) {
+      var label = createLabel(routedService);
+      if(label != null) {
         PlanitXmlWriterUtils.writeElementWithValueWithNewLine(
-            xmlWriter, MatsimTransitElements.DESCRIPTION, routedService.getName(), matsimWriter.getIndentLevel());
+            xmlWriter, MatsimTransitElements.DESCRIPTION, label, matsimWriter.getIndentLevel());
       }
 
       /* in MATSim we now create a new route for all transit schedules with #departure times and THE
@@ -426,9 +442,9 @@ class MatsimPtXmlWriter {
               componentIdMappers.getRoutedServicesIdMapper().getRoutedServiceRefIdMapper().apply(routedService));
 
       /* name */
-      if(routedService.hasName() || routedService.hasNameDescription()){
-        var name = routedService.hasName() ? routedService.getName() : routedService.getNameDescription();
-        xmlWriter.writeAttribute(MatsimAttributes.NAME, name);
+      var label = createLabel(routedService);
+      if(label != null){
+        xmlWriter.writeAttribute(MatsimAttributes.NAME, label);
       }
 
       PlanitXmlWriterUtils.writeNewLine(xmlWriter);
