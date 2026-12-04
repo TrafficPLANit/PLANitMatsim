@@ -2,10 +2,16 @@ package org.goplanit.matsim.converter.demand;
 
 import org.goplanit.converter.ConverterWriterSettings;
 import org.goplanit.matsim.util.ModeChainCollapseRule;
+import org.goplanit.matsim.util.PlanitMatsimWriterSettingsSchema;
+import org.goplanit.utils.exceptions.ProblemsRunTimeException;
 import org.goplanit.utils.locale.CountryNames;
 import org.goplanit.utils.misc.LoggingUtils;
 import org.goplanit.utils.mode.PredefinedModeType;
+import org.goplanit.utils.settings.SettingsSource;
+import org.goplanit.utils.settings.SettingsYamlLoader;
 import org.goplanit.utils.settings.annotations.CoveredBySettingsKey;
+import org.goplanit.utils.settings.annotations.SettingsKeyLevel;
+import org.goplanit.utils.settings.annotations.SettingsSection;
 
 import java.util.List;
 import java.util.Map;
@@ -24,6 +30,8 @@ import java.util.stream.Stream;
  * @author markr
  *
  */
+@SettingsSection(key = "discreteDemands", level = SettingsKeyLevel.STANDARD,
+    description = "The settings of writing the discrete demands")
 public class MatsimDiscreteDemandsWriterSettings extends MatsimDiscreteDemandsWriterYamlKeyedSettings
     implements ConverterWriterSettings {
 
@@ -59,6 +67,27 @@ public class MatsimDiscreteDemandsWriterSettings extends MatsimDiscreteDemandsWr
    * configured for that person's subpopulation, so the strategies in the MATSim config must name this value */
   public static final String DEFAULT_PERSON_SUBPOPULATION = "person";
 
+
+  /**
+   * Discrete demands writer settings made from settings files, such as
+   * <pre>
+   * planitMatsimWriterSettings: 1
+   * outputDirectory: out
+   * discreteDemands:
+   *   fileName: plans
+   * </pre>
+   * <p>
+   * The sources apply in order, a later one winning for a replacing key.
+   * </p>
+   *
+   * @param sources in the order they apply
+   * @return the settings
+   * @throws ProblemsRunTimeException holding every problem found in the sources
+   */
+  public static MatsimDiscreteDemandsWriterSettings createFromYaml(List<SettingsSource> sources) {
+    return new SettingsYamlLoader(PlanitMatsimWriterSettingsSchema.SCHEMA, sources)
+        .create(MatsimDiscreteDemandsWriterSettings.class);
+  }
 
   /**
    * {@inheritDoc}

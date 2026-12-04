@@ -9,12 +9,16 @@ country: Australia
 destinationCrs: EPSG:28356
 # The folder to write to, relative to this settings file
 outputDirectory: out
-# The name of the file to write, in the output directory, such as roads.xml
-fileName: schedule
 # Write the MATSim files gzipped, adding .gz to their names
 writeAsGZip: false
 # --- uncommon ---
 # The pattern numbers are written with, such as #.###, as Java's DecimalFormat reads it
 decimalFormat: '#0.###'
-# Make every transit route wait at each stop until its scheduled departure time
-awaitDepartures: true
+ptServices:
+  # The settings of writing the public transport services
+  # --- standard ---
+  # The name of the file to write, in the output directory, such as roads.xml
+  fileName: schedule
+  # --- uncommon ---
+  # Make every transit route wait at each stop until its scheduled departure time
+  awaitDepartures: true

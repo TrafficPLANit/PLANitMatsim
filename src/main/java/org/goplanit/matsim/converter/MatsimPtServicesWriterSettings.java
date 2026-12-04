@@ -1,15 +1,21 @@
 package org.goplanit.matsim.converter;
 
 import org.goplanit.matsim.util.PlanitMatsimWriterSettings;
+import org.goplanit.matsim.util.PlanitMatsimWriterSettingsSchema;
+import org.goplanit.utils.exceptions.ProblemsRunTimeException;
 import org.goplanit.utils.locale.CountryNames;
 import org.goplanit.utils.misc.LoggingUtils;
+import org.goplanit.utils.settings.SettingsSource;
+import org.goplanit.utils.settings.SettingsYamlLoader;
 import org.goplanit.utils.settings.annotations.SettingsKeyLevel;
 import org.goplanit.utils.settings.annotations.SettingsRead;
 import org.goplanit.utils.settings.annotations.SettingsWrite;
 import org.goplanit.zoning.Zoning;
+import org.goplanit.utils.settings.annotations.SettingsSection;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.List;
 import java.util.logging.Logger;
 
 /**
@@ -19,6 +25,8 @@ import java.util.logging.Logger;
  * @author markr
  *
  */
+@SettingsSection(key = "ptServices", level = SettingsKeyLevel.STANDARD,
+    description = "The settings of writing the public transport services")
 public class MatsimPtServicesWriterSettings extends PlanitMatsimWriterSettings {
 
   /** settings to use */
@@ -29,6 +37,27 @@ public class MatsimPtServicesWriterSettings extends PlanitMatsimWriterSettings {
 
   /** default value aligned with MATSim default */
   public static final boolean AWAIT_DEPARTURE_DEFAULT = false;
+
+  /**
+   * Public transport services writer settings made from settings files, such as
+   * <pre>
+   * planitMatsimWriterSettings: 1
+   * outputDirectory: out
+   * ptServices:
+   *   fileName: schedule
+   * </pre>
+   * <p>
+   * The sources apply in order, a later one winning for a replacing key.
+   * </p>
+   *
+   * @param sources in the order they apply
+   * @return the settings
+   * @throws ProblemsRunTimeException holding every problem found in the sources
+   */
+  public static MatsimPtServicesWriterSettings createFromYaml(List<SettingsSource> sources) {
+    return new SettingsYamlLoader(PlanitMatsimWriterSettingsSchema.SCHEMA, sources)
+        .create(MatsimPtServicesWriterSettings.class);
+  }
 
   /**
    * Default constructor using default output file name and Global country name

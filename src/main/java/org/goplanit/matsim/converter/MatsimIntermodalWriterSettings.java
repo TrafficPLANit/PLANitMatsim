@@ -1,19 +1,26 @@
 package org.goplanit.matsim.converter;
 
-import org.goplanit.converter.ConverterWriterSettings;
+import org.goplanit.converter.FileBasedConverterWriterSettings;
+import org.goplanit.converter.intermodal.IntermodalWriterSettings;
 import org.goplanit.matsim.converter.network.MatsimNetworkWriterSettings;
 import org.goplanit.matsim.util.PlanitMatsimWriterSettings;
-import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
+import org.goplanit.matsim.util.PlanitMatsimWriterSettingsSchema;
+import org.goplanit.utils.exceptions.ProblemsRunTimeException;
 import org.goplanit.utils.locale.CountryNames;
 import org.goplanit.utils.misc.LoggingUtils;
 import org.goplanit.utils.settings.SettingsSchema;
-import org.goplanit.utils.settings.YamlWriteSettingsSupport;
+import org.goplanit.utils.settings.SettingsSource;
+import org.goplanit.utils.settings.SettingsYamlLoader;
 import org.goplanit.utils.settings.annotations.DelegatedToSyncedInternalSettingsKeys;
-import org.goplanit.utils.settings.annotations.SettingsFileReference;
+import org.goplanit.utils.settings.annotations.NestedSettingsKey;
+import org.goplanit.utils.settings.annotations.SettingsHeader;
 import org.goplanit.utils.settings.annotations.SettingsKeyLevel;
+import org.goplanit.utils.settings.annotations.SettingsSection;
 
 import java.text.DecimalFormat;
+import java.util.List;
 import java.util.logging.Logger;
+import java.util.stream.Stream;
 
 /**
  * Settings specific to writing the intermodal related outputs in MATSim format, i.e., network and pt
@@ -23,25 +30,34 @@ import java.util.logging.Logger;
  * services. Its setters pass a value all three share, such as the output directory, to each of them.
  * </p>
  * <p>
- * Its settings file names the settings files of the writers it holds, each relative to it, and holds none of their
- * keys. Each of the nested settings takes one file or a list of files, applied in order, a later file winning, so the
- * keys they share can be given once, in a file each of them names first, such as
+ * Its settings file gives, at its top level, the keys every writer shares, applied to each of them, and in its section
+ * {@code intermodal} each writer's own settings: a settings file relative to it, the keys of the writer's section, or
+ * a list of both, applied in order, a later entry winning, such as
  * </p>
  * <pre>
  * planitMatsimWriterSettings: 1
- * network: [matsim_output.yaml, matsim_network.yaml]
- * zoning: matsim_output.yaml
- * ptServices: matsim_output.yaml
+ * outputDirectory: out
+ * writeAsGZip: false
+ * intermodal:
+ *   network:
+ *     fileName: roads
+ *   ptServices: [services.yaml, {awaitDepartures: true}]
  * </pre>
  * <p>
- * A writer whose file is not named keeps its defaults. Written out, it writes its file and one file per writer next
- * to it, named after its own file followed by the key, such as {@code matsim_network.yaml} for {@code matsim.yaml}.
+ * A writer giving a shared key a value of its own, such as gzipping its file alone, does so in a file in its list. A
+ * writer no key gives keeps its defaults but for the shared keys. Written out, it writes this one file when every
+ * writer shares the values at the top level, otherwise its file and one file per writer next to it, named after its
+ * own file followed by the key, such as {@code matsim_network.yaml} for {@code matsim.yaml}.
  * </p>
  *
  * @author markr
  *
  */
-public class MatsimIntermodalWriterSettings implements ConverterWriterSettings, YamlWriteSettingsSupport {
+@SettingsHeader(key = "planitMatsimWriterSettings", version = 1)
+@SettingsSection(key = "intermodal", level = SettingsKeyLevel.STANDARD,
+    description = "The settings of the writers held, each a settings file relative to this file, "
+        + "its keys, or a list of both")
+public class MatsimIntermodalWriterSettings extends IntermodalWriterSettings {
 
   private static final Logger LOGGER = Logger.getLogger(MatsimIntermodalWriterSettings.class.getCanonicalName());
   
@@ -70,6 +86,37 @@ public class MatsimIntermodalWriterSettings implements ConverterWriterSettings, 
     this.networkSettings = networkWriterSettings;
     this.zoningSettings = zoningWriterSettings;
     this.ptServicesSettings = ptServicesSettings;
+  }
+
+  /**
+   * {@inheritDoc}
+   */
+  @Override
+  protected Stream<? extends FileBasedConverterWriterSettings> streamNestedSettings() {
+    return Stream.of(networkSettings, zoningSettings, ptServicesSettings);
+  }
+
+  /**
+   * Intermodal writer settings made from settings files, such as
+   * <pre>
+   * planitMatsimWriterSettings: 1
+   * outputDirectory: out
+   * intermodal:
+   *   network:
+   *     fileName: network
+   *   ptServices: matsim_pt_services_writer.yaml
+   * </pre>
+   * <p>
+   * The sources apply in order, a later one winning for a replacing key.
+   * </p>
+   *
+   * @param sources in the order they apply
+   * @return the settings
+   * @throws ProblemsRunTimeException holding every problem found in the sources
+   */
+  public static MatsimIntermodalWriterSettings createFromYaml(List<SettingsSource> sources) {
+    return new SettingsYamlLoader(PlanitMatsimWriterSettingsSchema.SCHEMA, sources)
+        .create(MatsimIntermodalWriterSettings.class);
   }
 
   /**
@@ -118,26 +165,15 @@ public class MatsimIntermodalWriterSettings implements ConverterWriterSettings, 
   @Override
   public void logSettings(int level){
     LOGGER.info(LoggingUtils.settingsHeader("MATSim intermodal writer settings"));
-    networkSettings.logSettings(level);
-    zoningSettings.logSettings(level);
-    ptServicesSettings.logSettings(level);
-  }
-
-  /**
-   * {@inheritDoc}
-   */
-  @Override
-  public void reset() {
-    networkSettings.reset();
-    zoningSettings.reset();
-    ptServicesSettings.reset();
+    super.logSettings(level);
   }
 
   /** Collect zoning settings (if present)
    * @return zoning settings
    */
-  @SettingsFileReference(key = "zoning", level = SettingsKeyLevel.UNCOMMON,
-      description = "The settings file of the zoning writer, relative to this settings file")
+  @NestedSettingsKey(key = "zoning", level = SettingsKeyLevel.UNCOMMON,
+      description = "The settings of the zoning writer: a settings file relative to this file, "
+          + "its keys, or a list of both")
   public MatsimZoningWriterSettings getZoningSettings() {
     return zoningSettings;
   }
@@ -145,8 +181,9 @@ public class MatsimIntermodalWriterSettings implements ConverterWriterSettings, 
   /** Collect routedServicesWriterSettings
    * @return routedServicesWriterSettings
    */
-  @SettingsFileReference(key = "ptServices", level = SettingsKeyLevel.UNCOMMON,
-      description = "The settings file of the public transport services writer, relative to this settings file")
+  @NestedSettingsKey(key = "ptServices", level = SettingsKeyLevel.UNCOMMON,
+      description = "The settings of the public transport services writer: a settings file relative to this file, "
+          + "its keys, or a list of both")
   public MatsimPtServicesWriterSettings getPtServicesSettings() {
     return ptServicesSettings;
   }
@@ -154,49 +191,13 @@ public class MatsimIntermodalWriterSettings implements ConverterWriterSettings, 
   /** Collect network settings
    * @return network settings
    */
-  @SettingsFileReference(key = "network", level = SettingsKeyLevel.STANDARD,
-      description = "The settings file of the network writer, relative to this settings file")
+  @NestedSettingsKey(key = "network", level = SettingsKeyLevel.STANDARD,
+      description = "The settings of the network writer: a settings file relative to this file, "
+          + "its keys, or a list of both")
   public  MatsimNetworkWriterSettings getNetworkSettings() {
     return networkSettings;
   }
 
-
-  /**
-   * Set the output directory of the network, zoning and services settings
-   *
-   * @param outputDirectory to use
-   */
-  @DelegatedToSyncedInternalSettingsKeys("outputDirectory")
-  public void setOutputDirectory(String outputDirectory) {
-    getNetworkSettings().setOutputDirectory(outputDirectory);
-    getZoningSettings().setOutputDirectory(outputDirectory);
-    getPtServicesSettings().setOutputDirectory(outputDirectory);
-  }
-
-  /**
-   * Set the country of the network, zoning and services settings
-   *
-   * @param countryName to use
-   */
-  @DelegatedToSyncedInternalSettingsKeys("country")
-  public void setCountry(String countryName) {
-      getNetworkSettings().setCountry(countryName);
-      getZoningSettings().setCountry(countryName);
-      getPtServicesSettings().setCountry(countryName);
-  }
-
-
-  /**
-   * Set the destination coordinate reference system of the network, zoning and services settings
-   *
-   * @param destinationCoordinateReferenceSystem to use
-   */
-  @DelegatedToSyncedInternalSettingsKeys("destinationCrs")
-  public void setDestinationCoordinateReferenceSystem(CoordinateReferenceSystem destinationCoordinateReferenceSystem) {
-    getNetworkSettings().setDestinationCoordinateReferenceSystem(destinationCoordinateReferenceSystem);
-    getZoningSettings().setDestinationCoordinateReferenceSystem(destinationCoordinateReferenceSystem);
-    getPtServicesSettings().setDestinationCoordinateReferenceSystem(destinationCoordinateReferenceSystem);
-  }
 
   /**
    * Set the decimal format of the network, zoning and services settings
@@ -227,6 +228,6 @@ public class MatsimIntermodalWriterSettings implements ConverterWriterSettings, 
    */
   @Override
   public SettingsSchema getSettingsSchema() {
-    return PlanitMatsimWriterSettings.SCHEMA;
+    return PlanitMatsimWriterSettingsSchema.SCHEMA;
   }
 }

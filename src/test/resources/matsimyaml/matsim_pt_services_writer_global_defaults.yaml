@@ -9,12 +9,16 @@ country: global
 # destinationCrs:
 # The folder to write to, relative to this settings file
 # outputDirectory:
-# The name of the file to write, in the output directory, such as roads.xml
-fileName: output_transitschedule
 # Write the MATSim files gzipped, adding .gz to their names
 writeAsGZip: true
 # --- uncommon ---
 # The pattern numbers are written with, such as #.###, as Java's DecimalFormat reads it
 decimalFormat: '#0.00######'
-# Make every transit route wait at each stop until its scheduled departure time
-awaitDepartures: false
+ptServices:
+  # The settings of writing the public transport services
+  # --- standard ---
+  # The name of the file to write, in the output directory, such as roads.xml
+  fileName: output_transitschedule
+  # --- uncommon ---
+  # Make every transit route wait at each stop until its scheduled departure time
+  awaitDepartures: false

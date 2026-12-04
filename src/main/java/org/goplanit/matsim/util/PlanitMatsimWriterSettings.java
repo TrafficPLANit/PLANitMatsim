@@ -13,6 +13,7 @@ import org.goplanit.utils.settings.annotations.SettingsKeyLevel;
 import org.goplanit.utils.settings.annotations.SettingsRead;
 import org.goplanit.utils.settings.annotations.SettingsWrite;
 
+import java.nio.file.Path;
 import java.text.DecimalFormat;
 import java.util.logging.Logger;
 
@@ -20,20 +21,23 @@ import java.util.logging.Logger;
  * Base writer settings class to be used by all available matsim writer settings classes.
  * Contains the output directory and destination country name used
  * <p>
- * Each MATSim writer has a settings file of its own, headed {@code planitMatsimWriterSettings: 1}, holding every key
- * at the top level, those of every MATSim writer and its own, such as
+ * Each MATSim writer has a settings file of its own, headed {@code planitMatsimWriterSettings: 1}, holding the keys
+ * every MATSim writer shares at the top level, those declared here, and its own keys in the section of its type, such
+ * as
  * </p>
  * <pre>
  * planitMatsimWriterSettings: 1
  * outputDirectory: out
  * country: Australia
- * fileName: roads
  * writeAsGZip: false
+ * network:
+ *   fileName: roads
  * </pre>
  * <p>
- * One header serves every MATSim writer, so a file of the keys several writers share can be stacked under each
- * writer's own file. {@link org.goplanit.matsim.converter.MatsimWriterSettingsFactory} makes the settings of each
- * writer from such files.
+ * One header serves every MATSim writer, so a file of the keys every writer shares can be stacked under each writer's
+ * own file. Each writer's settings class makes its settings from such files, such as
+ * {@code MatsimNetworkWriterSettings.createFromYaml(sources)}, laid out as {@link PlanitMatsimWriterSettingsSchema}
+ * says.
  * </p>
  *
  * @author markr
@@ -74,14 +78,6 @@ public abstract class PlanitMatsimWriterSettings extends SingleFileBasedConverte
    * Default is to write XML files as gzipped
    */
   public static final boolean DEFAULT_WRITE_GZIP = true;
-
-  /**
-   * The schema of every MATSim writer settings source: the header of these settings,
-   * {@code planitMatsimWriterSettings: 1}, and every key of a writer at the top level, or, for the intermodal writer,
-   * the settings files of the writers it holds. One schema serves every MATSim writer, the discrete demands writer
-   * included; a key another writer takes is unknown to a writer that does not
-   */
-  public static final SettingsSchema SCHEMA = new SettingsSchema(PlanitMatsimWriterSettings.class);
 
   /**
    * Default constructor 
@@ -161,10 +157,47 @@ public abstract class PlanitMatsimWriterSettings extends SingleFileBasedConverte
   }
 
   /**
+   * Set the folder to write to, declared here so it sits at the top level of every writer's settings file
+   *
+   * @param outputDirectory to use
+   */
+  @Override
+  @SettingsWrite(key = "outputDirectory", level = SettingsKeyLevel.STANDARD,
+      description = FileBasedConverterWriterSettings.OUTPUT_DIRECTORY_DESCRIPTION)
+  public void setOutputDirectory(Path outputDirectory) {
+    super.setOutputDirectory(outputDirectory);
+  }
+
+  /**
+   * Set the country written for, declared here so it sits at the top level of every writer's settings file
+   *
+   * @param countryName to use
+   */
+  @Override
+  @SettingsWrite(key = "country", level = SettingsKeyLevel.STANDARD,
+      description = FileBasedConverterWriterSettings.COUNTRY_DESCRIPTION)
+  public void setCountry(String countryName) {
+    super.setCountry(countryName);
+  }
+
+  /**
+   * Set the coordinate reference system to write in, declared here so it sits at the top level of every writer's
+   * settings file
+   *
+   * @param destinationCoordinateReferenceSystem to use
+   */
+  @Override
+  @SettingsWrite(key = "destinationCrs", level = SettingsKeyLevel.STANDARD,
+      description = FileBasedConverterWriterSettings.DESTINATION_CRS_DESCRIPTION)
+  public void setDestinationCoordinateReferenceSystem(CoordinateReferenceSystem destinationCoordinateReferenceSystem) {
+    super.setDestinationCoordinateReferenceSystem(destinationCoordinateReferenceSystem);
+  }
+
+  /**
    * {@inheritDoc}
    */
   @Override
   public SettingsSchema getSettingsSchema() {
-    return SCHEMA;
+    return PlanitMatsimWriterSettingsSchema.SCHEMA;
   }
 }

@@ -12,6 +12,7 @@ import org.goplanit.matsim.converter.network.MatsimNetworkWriterSettings;
 import org.goplanit.matsim.converter.network.MatsimNetworkWriterYamlKeyedSettings;
 import org.goplanit.matsim.util.PlanitMatsimWriterModeMappingSettings;
 import org.goplanit.matsim.util.PlanitMatsimWriterModeMappingYamlKeyedSettings;
+import org.goplanit.matsim.util.PlanitMatsimWriterSettingsSchema;
 import org.goplanit.utils.settings.SettingsCoverage;
 import org.junit.jupiter.api.Test;
 
@@ -71,13 +72,13 @@ public class MatsimSettingsCoverageTest {
    */
   @Test
   public void yamlKeyedClassesHoldOnlyTheKeys() {
-    assertEquals(List.of(), SettingsCoverage.findSettingsClassesNotExtendingTheirYamlKeyedClassDirectly(
-        YAML_KEYED_CLASS_BY_SETTINGS_CLASS));
+    assertEquals(List.of(), SettingsCoverage.findYamlKeyedSplitProblems(YAML_KEYED_CLASS_BY_SETTINGS_CLASS));
+  }
+
+  /** Every settings class filling a section of the writers' files is made from them through its class */
+  @Test
+  public void everySettingsClassFillingASectionHasCreateFromYaml() {
     assertEquals(List.of(),
-        SettingsCoverage.findKeysAndSectionsDeclaredOnSettingsClasses(YAML_KEYED_CLASS_BY_SETTINGS_CLASS));
-    assertEquals(List.of(),
-        SettingsCoverage.findKeysAndSectionsOverriddenBySettingsClasses(YAML_KEYED_CLASS_BY_SETTINGS_CLASS));
-    assertEquals(List.of(),
-        SettingsCoverage.findMethodsOfYamlKeyedClassesNotKeysOrSections(YAML_KEYED_CLASS_BY_SETTINGS_CLASS));
+        COVERAGE.findSettingsClassesWithoutCreateFromYaml(PlanitMatsimWriterSettingsSchema.SCHEMA));
   }
 }

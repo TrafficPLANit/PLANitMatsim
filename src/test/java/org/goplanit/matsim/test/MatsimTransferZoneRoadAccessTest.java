@@ -19,7 +19,7 @@ import java.util.logging.Logger;
 import org.goplanit.logging.Logging;
 import org.goplanit.matsim.converter.MatsimIntermodalWriter;
 import org.goplanit.matsim.converter.MatsimIntermodalWriterFactory;
-import org.goplanit.matsim.converter.MatsimWriterSettingsFactory;
+import org.goplanit.matsim.converter.MatsimIntermodalWriterSettings;
 import org.goplanit.network.MacroscopicNetwork;
 import org.goplanit.utils.exceptions.PlanItRunTimeException;
 import org.goplanit.utils.geo.PlanitJtsUtils;
@@ -192,8 +192,9 @@ public class MatsimTransferZoneRoadAccessTest {
     Files.writeString(outputDir.resolve("nested_settings.yaml"),
         "planitMatsimWriterSettings: 1\noutputDirectory: fromFiles\nwriteAsGZip: false\n");
     var intermodalFile = Files.writeString(outputDir.resolve("intermodal.yaml"), "planitMatsimWriterSettings: 1\n"
-        + "network: nested_settings.yaml\nzoning: nested_settings.yaml\nptServices: nested_settings.yaml\n");
-    MatsimIntermodalWriterFactory.create(MatsimWriterSettingsFactory.createIntermodalWriterSettingsFromYaml(
+        + "intermodal:\n  network: nested_settings.yaml\n  zoning: nested_settings.yaml\n"
+        + "  ptServices: nested_settings.yaml\n");
+    MatsimIntermodalWriterFactory.create(MatsimIntermodalWriterSettings.createFromYaml(
         List.of(SettingsSource.ofFile(intermodalFile)))).write(network, zoning);
 
     var fileNames = fileNamesIn(inCode);

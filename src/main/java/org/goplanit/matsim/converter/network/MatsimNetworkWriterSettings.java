@@ -2,15 +2,22 @@ package org.goplanit.matsim.converter.network;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.List;
 import java.util.function.Function;
 import java.util.logging.Logger;
 
 import org.goplanit.converter.ConverterWriterSettings;
 import org.goplanit.matsim.converter.MatsimWriter;
+import org.goplanit.matsim.util.PlanitMatsimWriterSettingsSchema;
+import org.goplanit.utils.exceptions.ProblemsRunTimeException;
 import org.goplanit.utils.locale.CountryNames;
 import org.goplanit.utils.misc.LoggingUtils;
 import org.goplanit.utils.network.layer.macroscopic.MacroscopicLinkSegment;
+import org.goplanit.utils.settings.SettingsSource;
+import org.goplanit.utils.settings.SettingsYamlLoader;
 import org.goplanit.utils.settings.annotations.NoSettingsKey;
+import org.goplanit.utils.settings.annotations.SettingsKeyLevel;
+import org.goplanit.utils.settings.annotations.SettingsSection;
 
 /** Settings for the MATSim network writer.
  * <p>
@@ -28,6 +35,8 @@ import org.goplanit.utils.settings.annotations.NoSettingsKey;
  *
  * @author markr
  */
+@SettingsSection(key = "network", level = SettingsKeyLevel.STANDARD,
+    description = "The settings of writing the network")
 public class MatsimNetworkWriterSettings extends MatsimNetworkWriterYamlKeyedSettings
     implements ConverterWriterSettings {
   
@@ -47,6 +56,27 @@ public class MatsimNetworkWriterSettings extends MatsimNetworkWriterYamlKeyedSet
    * optional function used to populate the MATSIM link's type field if set
    */    
   protected Function<MacroscopicLinkSegment,String> linkTypefunction = null;
+
+  /**
+   * Network writer settings made from settings files, such as
+   * <pre>
+   * planitMatsimWriterSettings: 1
+   * outputDirectory: out
+   * network:
+   *   fileName: network
+   * </pre>
+   * <p>
+   * The sources apply in order, a later one winning for a replacing key.
+   * </p>
+   *
+   * @param sources in the order they apply
+   * @return the settings
+   * @throws ProblemsRunTimeException holding every problem found in the sources
+   */
+  public static MatsimNetworkWriterSettings createFromYaml(List<SettingsSource> sources) {
+    return new SettingsYamlLoader(PlanitMatsimWriterSettingsSchema.SCHEMA, sources)
+        .create(MatsimNetworkWriterSettings.class);
+  }
 
   /**
    * {@inheritDoc}

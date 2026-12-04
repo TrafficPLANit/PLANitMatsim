@@ -23,12 +23,14 @@ import org.goplanit.utils.settings.annotations.SettingsWrite;
  * the read of the same key. {@link MatsimDiscreteDemandsWriterSettings} extends it with what code needs on top.
  * <p>
  * Besides the keys every MATSim writer takes and the modes, a file sets how activities are placed, whether public
- * transport trips are written disaggregated, and the mode collapse rules with whether they apply, such as
+ * transport trips are written disaggregated, and the mode collapse rules with whether they apply, in its section
+ * {@code discreteDemands}, such as
  * </p>
  * <pre>
- * collapseModeChains: true
- * modeCollapseRules:
- *   TRAIN: {fromConnectors: [PEDESTRIAN], toConnectors: [PEDESTRIAN]}
+ * discreteDemands:
+ *   collapseModeChains: true
+ *   modeCollapseRules:
+ *     TRAIN: {fromConnectors: [PEDESTRIAN], toConnectors: [PEDESTRIAN]}
  * </pre>
  * <p>
  * Code changes the rules one at a time on the class code uses, through the rules key.
@@ -65,7 +67,7 @@ public abstract class MatsimDiscreteDemandsWriterYamlKeyedSettings extends Plani
   }
 
   /** default used =  LocationGeneratorType.ZONE_LINKS_DISTANCE_WEIGHTED */
-  public static LocationGeneratorType DEFAULT_LOCATION_GENERATOR_TYPE =
+  public static final LocationGeneratorType DEFAULT_LOCATION_GENERATOR_TYPE =
       LocationGeneratorType.ZONE_LINKS_DISTANCE_WEIGHTED;
 
   /** Default Rule hierarchy to collapse multi-stage public transport loops for aggregate modeling, applied when mode

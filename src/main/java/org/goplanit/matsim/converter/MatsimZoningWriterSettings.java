@@ -2,15 +2,21 @@ package org.goplanit.matsim.converter;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.List;
 import java.util.logging.Logger;
 
 import org.goplanit.matsim.util.PlanitMatsimWriterSettings;
+import org.goplanit.matsim.util.PlanitMatsimWriterSettingsSchema;
 import org.goplanit.network.MacroscopicNetwork;
+import org.goplanit.utils.exceptions.ProblemsRunTimeException;
 import org.goplanit.utils.locale.CountryNames;
 import org.goplanit.utils.misc.LoggingUtils;
+import org.goplanit.utils.settings.SettingsSource;
+import org.goplanit.utils.settings.SettingsYamlLoader;
 import org.goplanit.utils.settings.annotations.SettingsKeyLevel;
 import org.goplanit.utils.settings.annotations.SettingsRead;
 import org.goplanit.utils.settings.annotations.SettingsWrite;
+import org.goplanit.utils.settings.annotations.SettingsSection;
 
 /**
  * Settings specific to writing the zoning related output in MATSim format (pt)
@@ -18,6 +24,7 @@ import org.goplanit.utils.settings.annotations.SettingsWrite;
  * @author markr
  *
  */
+@SettingsSection(key = "zoning", level = SettingsKeyLevel.STANDARD, description = "The settings of writing the zoning")
 public class MatsimZoningWriterSettings extends PlanitMatsimWriterSettings{
   
   /** settings to use */
@@ -59,6 +66,27 @@ public class MatsimZoningWriterSettings extends PlanitMatsimWriterSettings{
 
   /** Default free speed on transfer zone access links in km/h, an average walking pace */
   public static final double DEFAULT_TRANSFER_ZONE_ACCESS_SPEED_KM_H = 5.0;
+
+  /**
+   * Zoning writer settings made from settings files, such as
+   * <pre>
+   * planitMatsimWriterSettings: 1
+   * outputDirectory: out
+   * zoning:
+   *   fileName: stops
+   * </pre>
+   * <p>
+   * The sources apply in order, a later one winning for a replacing key.
+   * </p>
+   *
+   * @param sources in the order they apply
+   * @return the settings
+   * @throws ProblemsRunTimeException holding every problem found in the sources
+   */
+  public static MatsimZoningWriterSettings createFromYaml(List<SettingsSource> sources) {
+    return new SettingsYamlLoader(PlanitMatsimWriterSettingsSchema.SCHEMA, sources)
+        .create(MatsimZoningWriterSettings.class);
+  }
 
   /**
    * Log settings

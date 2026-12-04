@@ -24,20 +24,18 @@ import java.util.function.Function;
 
 import org.goplanit.matsim.converter.MatsimIntermodalWriterSettings;
 import org.goplanit.matsim.converter.MatsimPtServicesWriterSettings;
-import org.goplanit.matsim.converter.MatsimWriterSettingsFactory;
 import org.goplanit.matsim.converter.MatsimZoningWriterSettings;
 import org.goplanit.matsim.converter.demand.MatsimDiscreteDemandsWriterSettings;
 import org.goplanit.matsim.converter.network.MatsimNetworkWriterSettings;
 import org.goplanit.matsim.util.ModeChainCollapseRule;
 import org.goplanit.matsim.util.PlanitMatsimWriterModeMappingSettings;
-import org.goplanit.matsim.util.PlanitMatsimWriterSettings;
 import org.goplanit.utils.locale.CountryNames;
 import org.goplanit.utils.mode.PredefinedModeType;
 import org.goplanit.utils.settings.SettingsFileContentType;
 import org.goplanit.utils.settings.SettingsSource;
 import org.goplanit.utils.settings.YamlWriteSettingsSupport;
 import org.goplanit.utils.settings.problem.SettingsProblemKind;
-import org.goplanit.utils.test.SettingsFileAssertionUtils;
+import org.goplanit.utils.test.SettingsYamlAssertionUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -85,7 +83,7 @@ public class MatsimSettingsFilesTest {
    * @return the source
    */
   private static SettingsSource text(String keys) {
-    return SettingsSource.ofText(PlanitMatsimWriterSettings.SCHEMA, keys);
+    return SettingsSource.ofText(HEADER + keys);
   }
 
   /**
@@ -97,7 +95,7 @@ public class MatsimSettingsFilesTest {
    */
   private static void assertKeyUnknown(
       Function<List<SettingsSource>, ?> fromYaml, String keys, String unknownKey) {
-    var problem = SettingsFileAssertionUtils.assertThrowsOneSettingsProblem(SettingsProblemKind.UNKNOWN_KEY,
+    var problem = SettingsYamlAssertionUtils.assertThrowsOneSettingsProblem(SettingsProblemKind.UNKNOWN_KEY,
         () -> fromYaml.apply(List.of(text(keys))));
     assertEquals(unknownKey, problem.getSubject());
   }
@@ -155,7 +153,7 @@ public class MatsimSettingsFilesTest {
       Path nestedSettingsFile) throws IOException {
     var onItsOwn = tempDir.resolve(writer + "_on_its_own.yaml");
     fromYaml.apply(List.of(SettingsSource.ofFile(everyKeyNotDefaultFileOf(writer))))
-        .writeSettingsFile(onItsOwn, SettingsFileContentType.ALL_KEYS, true);
+        .writeToYamlFile(onItsOwn, SettingsFileContentType.ALL_KEYS, true);
     assertEquals(Files.readAllLines(onItsOwn), Files.readAllLines(nestedSettingsFile), writer);
   }
 
@@ -169,15 +167,15 @@ public class MatsimSettingsFilesTest {
    */
   @Test
   public void fileWrittenAgainBySettingsMadeFromIt() throws IOException {
-    SettingsFileAssertionUtils.assertFileWrittenAgainBySettingsMadeFromIt(
-        MatsimWriterSettingsFactory::createNetworkWriterSettingsFromYaml, everyKeyNotDefaultFileOf("network"), tempDir);
-    SettingsFileAssertionUtils.assertFileWrittenAgainBySettingsMadeFromIt(
-        MatsimWriterSettingsFactory::createZoningWriterSettingsFromYaml, everyKeyNotDefaultFileOf("zoning"), tempDir);
-    SettingsFileAssertionUtils.assertFileWrittenAgainBySettingsMadeFromIt(
-        MatsimWriterSettingsFactory::createPtServicesWriterSettingsFromYaml, everyKeyNotDefaultFileOf("pt_services"),
+    SettingsYamlAssertionUtils.assertFileWrittenAgainBySettingsMadeFromIt(
+        MatsimNetworkWriterSettings::createFromYaml, everyKeyNotDefaultFileOf("network"), tempDir);
+    SettingsYamlAssertionUtils.assertFileWrittenAgainBySettingsMadeFromIt(
+        MatsimZoningWriterSettings::createFromYaml, everyKeyNotDefaultFileOf("zoning"), tempDir);
+    SettingsYamlAssertionUtils.assertFileWrittenAgainBySettingsMadeFromIt(
+        MatsimPtServicesWriterSettings::createFromYaml, everyKeyNotDefaultFileOf("pt_services"),
         tempDir);
-    SettingsFileAssertionUtils.assertFileWrittenAgainBySettingsMadeFromIt(
-        MatsimWriterSettingsFactory::createDiscreteDemandsWriterSettingsFromYaml,
+    SettingsYamlAssertionUtils.assertFileWrittenAgainBySettingsMadeFromIt(
+        MatsimDiscreteDemandsWriterSettings::createFromYaml,
         everyKeyNotDefaultFileOf("discrete_demands"), tempDir);
   }
 
@@ -187,17 +185,17 @@ public class MatsimSettingsFilesTest {
    */
   @Test
   public void fileWrittenBySettingsAtTheirDefaults() throws IOException {
-    SettingsFileAssertionUtils.assertFileWrittenBySettingsAtTheirDefaults(
-        MatsimWriterSettingsFactory::createNetworkWriterSettingsFromYaml, new MatsimNetworkWriterSettings(),
+    SettingsYamlAssertionUtils.assertFileWrittenBySettingsAtTheirDefaults(
+        MatsimNetworkWriterSettings::createFromYaml, new MatsimNetworkWriterSettings(),
         globalDefaultsFileOf("network"), tempDir);
-    SettingsFileAssertionUtils.assertFileWrittenBySettingsAtTheirDefaults(
-        MatsimWriterSettingsFactory::createZoningWriterSettingsFromYaml, new MatsimZoningWriterSettings(),
+    SettingsYamlAssertionUtils.assertFileWrittenBySettingsAtTheirDefaults(
+        MatsimZoningWriterSettings::createFromYaml, new MatsimZoningWriterSettings(),
         globalDefaultsFileOf("zoning"), tempDir);
-    SettingsFileAssertionUtils.assertFileWrittenBySettingsAtTheirDefaults(
-        MatsimWriterSettingsFactory::createPtServicesWriterSettingsFromYaml, new MatsimPtServicesWriterSettings(),
+    SettingsYamlAssertionUtils.assertFileWrittenBySettingsAtTheirDefaults(
+        MatsimPtServicesWriterSettings::createFromYaml, new MatsimPtServicesWriterSettings(),
         globalDefaultsFileOf("pt_services"), tempDir);
-    SettingsFileAssertionUtils.assertFileWrittenBySettingsAtTheirDefaults(
-        MatsimWriterSettingsFactory::createDiscreteDemandsWriterSettingsFromYaml,
+    SettingsYamlAssertionUtils.assertFileWrittenBySettingsAtTheirDefaults(
+        MatsimDiscreteDemandsWriterSettings::createFromYaml,
         new MatsimDiscreteDemandsWriterSettings(), globalDefaultsFileOf("discrete_demands"), tempDir);
   }
 
@@ -207,97 +205,132 @@ public class MatsimSettingsFilesTest {
    */
   @Test
   public void resetGivesSettingsAsMadeNew() throws IOException {
-    SettingsFileAssertionUtils.assertResetGivesSettingsAsMadeNew(
-        MatsimWriterSettingsFactory::createNetworkWriterSettingsFromYaml, MatsimNetworkWriterSettings::reset,
+    SettingsYamlAssertionUtils.assertResetGivesSettingsAsMadeNew(
+        MatsimNetworkWriterSettings::createFromYaml, MatsimNetworkWriterSettings::reset,
         everyKeyNotDefaultFileOf("network"), new MatsimNetworkWriterSettings(), tempDir);
-    SettingsFileAssertionUtils.assertResetGivesSettingsAsMadeNew(
-        MatsimWriterSettingsFactory::createZoningWriterSettingsFromYaml, MatsimZoningWriterSettings::reset,
+    SettingsYamlAssertionUtils.assertResetGivesSettingsAsMadeNew(
+        MatsimZoningWriterSettings::createFromYaml, MatsimZoningWriterSettings::reset,
         everyKeyNotDefaultFileOf("zoning"), new MatsimZoningWriterSettings(), tempDir);
-    SettingsFileAssertionUtils.assertResetGivesSettingsAsMadeNew(
-        MatsimWriterSettingsFactory::createPtServicesWriterSettingsFromYaml, MatsimPtServicesWriterSettings::reset,
+    SettingsYamlAssertionUtils.assertResetGivesSettingsAsMadeNew(
+        MatsimPtServicesWriterSettings::createFromYaml, MatsimPtServicesWriterSettings::reset,
         everyKeyNotDefaultFileOf("pt_services"), new MatsimPtServicesWriterSettings(), tempDir);
-    SettingsFileAssertionUtils.assertResetGivesSettingsAsMadeNew(
-        MatsimWriterSettingsFactory::createDiscreteDemandsWriterSettingsFromYaml,
+    SettingsYamlAssertionUtils.assertResetGivesSettingsAsMadeNew(
+        MatsimDiscreteDemandsWriterSettings::createFromYaml,
         MatsimDiscreteDemandsWriterSettings::reset, everyKeyNotDefaultFileOf("discrete_demands"),
         new MatsimDiscreteDemandsWriterSettings(), tempDir);
   }
 
   /**
-   * Intermodal settings made from a file naming the files of their nested settings of every key not at its default
-   * write a file naming a file for each of their nested settings, the same as at their defaults, and each of those
-   * files as the nested settings write it on their own; made from the files written, they hold the values of the
-   * nested settings
+   * Intermodal settings made from a file naming the files of their nested settings of every key not at its default,
+   * whose writers share every top level value, write one file, each writer's own keys inline and no file of a writer;
+   * made from it, they hold the values of the nested settings and write it again ("Written out as one file")
+   */
+  @Test
+  public void intermodalWrittenAsOneFile() throws IOException {
+    var settings = MatsimIntermodalWriterSettings.createFromYaml(
+        List.of(SettingsSource.ofFile(everyKeyNotDefaultFileOf("intermodal"))));
+    var file = tempDir.resolve("intermodal.yaml");
+    settings.writeToYamlFile(file, SettingsFileContentType.ALL_KEYS, true);
+
+    assertFalse(Files.exists(file.resolveSibling("intermodal_network.yaml")));
+    var readBack =
+        MatsimIntermodalWriterSettings.createFromYaml(List.of(SettingsSource.ofFile(file)));
+    assertEquals(2.5, readBack.getNetworkSettings().getMinimumLinkLengthMeters());
+    assertEquals(4.0, readBack.getZoningSettings().getTransferZoneAccessSpeedKmH());
+    assertTrue(readBack.getPtServicesSettings().isAwaitDepartures());
+
+    var again = tempDir.resolve("again").resolve("intermodal.yaml");
+    readBack.writeToYamlFile(again, SettingsFileContentType.ALL_KEYS, true);
+    assertEquals(Files.readAllLines(file), Files.readAllLines(again));
+  }
+
+  /**
+   * Intermodal settings whose network writer alone gzips write a file naming a file for each of their nested settings,
+   * each as the nested settings write it on their own; made from the files written, they hold the values of the
+   * nested settings ("Written out next to the intermodal file")
    */
   @Test
   public void intermodalWrittenWithItsNestedSettings() throws IOException {
-    var settings = MatsimWriterSettingsFactory.createIntermodalWriterSettingsFromYaml(
+    var settings = MatsimIntermodalWriterSettings.createFromYaml(
         List.of(SettingsSource.ofFile(everyKeyNotDefaultFileOf("intermodal"))));
+    settings.getNetworkSettings().setWriteAsGZip(true);
     var file = tempDir.resolve("intermodal.yaml");
-    settings.writeSettingsFile(file, SettingsFileContentType.ALL_KEYS, true);
+    settings.writeToYamlFile(file, SettingsFileContentType.ALL_KEYS, true);
 
     assertEquals(Files.readAllLines(globalDefaultsFileOf("intermodal")), Files.readAllLines(file));
-    assertNestedSettingsWrittenAsOnTheirOwn(MatsimWriterSettingsFactory::createNetworkWriterSettingsFromYaml,
-        "network", file.resolveSibling("intermodal_network.yaml"));
-    assertNestedSettingsWrittenAsOnTheirOwn(MatsimWriterSettingsFactory::createZoningWriterSettingsFromYaml,
+    assertNestedSettingsWrittenAsOnTheirOwn(MatsimZoningWriterSettings::createFromYaml,
         "zoning", file.resolveSibling("intermodal_zoning.yaml"));
-    assertNestedSettingsWrittenAsOnTheirOwn(MatsimWriterSettingsFactory::createPtServicesWriterSettingsFromYaml,
+    assertNestedSettingsWrittenAsOnTheirOwn(MatsimPtServicesWriterSettings::createFromYaml,
         "pt_services", file.resolveSibling("intermodal_ptServices.yaml"));
 
     var readBack =
-        MatsimWriterSettingsFactory.createIntermodalWriterSettingsFromYaml(List.of(SettingsSource.ofFile(file)));
+        MatsimIntermodalWriterSettings.createFromYaml(List.of(SettingsSource.ofFile(file)));
+    assertTrue(readBack.getNetworkSettings().isWriteAsGZip());
     assertEquals(2.5, readBack.getNetworkSettings().getMinimumLinkLengthMeters());
+    assertFalse(readBack.getZoningSettings().isWriteAsGZip());
     assertEquals(4.0, readBack.getZoningSettings().getTransferZoneAccessSpeedKmH());
     assertTrue(readBack.getPtServicesSettings().isAwaitDepartures());
   }
 
   /**
-   * Intermodal settings at their defaults write a file naming a file for each of their nested settings, and each of
-   * those files as the global defaults of those nested settings; made from those files, they write them again
+   * Intermodal settings at their defaults write one file; made from it, they write it again, and their nested settings
+   * hold the defaults of each writer on its own
    */
   @Test
-  public void intermodalAtItsDefaultsWrittenWithItsNestedSettings() throws IOException {
+  public void intermodalAtItsDefaultsWrittenAsOneFile() throws IOException {
     var file = tempDir.resolve("intermodal.yaml");
-    new MatsimIntermodalWriterSettings().writeSettingsFile(file, SettingsFileContentType.ALL_KEYS, true);
-
-    assertEquals(Files.readAllLines(globalDefaultsFileOf("intermodal")), Files.readAllLines(file));
-    assertEquals(Files.readAllLines(globalDefaultsFileOf("network")),
-        Files.readAllLines(file.resolveSibling("intermodal_network.yaml")));
-    assertEquals(Files.readAllLines(globalDefaultsFileOf("zoning")),
-        Files.readAllLines(file.resolveSibling("intermodal_zoning.yaml")));
-    assertEquals(Files.readAllLines(globalDefaultsFileOf("pt_services")),
-        Files.readAllLines(file.resolveSibling("intermodal_ptServices.yaml")));
+    new MatsimIntermodalWriterSettings().writeToYamlFile(file, SettingsFileContentType.ALL_KEYS, true);
+    assertFalse(Files.exists(file.resolveSibling("intermodal_network.yaml")));
 
     var again = tempDir.resolve("again").resolve("intermodal.yaml");
-    MatsimWriterSettingsFactory.createIntermodalWriterSettingsFromYaml(List.of(SettingsSource.ofFile(file)))
-        .writeSettingsFile(again, SettingsFileContentType.ALL_KEYS, true);
-    for (var name : List.of(
-        "intermodal.yaml", "intermodal_network.yaml", "intermodal_zoning.yaml", "intermodal_ptServices.yaml")) {
-      assertEquals(Files.readAllLines(file.resolveSibling(name)), Files.readAllLines(again.resolveSibling(name)), name);
-    }
+    var readBack =
+        MatsimIntermodalWriterSettings.createFromYaml(List.of(SettingsSource.ofFile(file)));
+    readBack.writeToYamlFile(again, SettingsFileContentType.ALL_KEYS, true);
+    assertEquals(Files.readAllLines(file), Files.readAllLines(again));
+    assertEquals(new MatsimNetworkWriterSettings().getMinimumLinkLengthMeters(),
+        readBack.getNetworkSettings().getMinimumLinkLengthMeters());
   }
 
   /** A PLANit writer's file given to a MATSim writer is one problem, of its header */
   @Test
   public void planitIoWriterFileRefused() {
-    SettingsFileAssertionUtils.assertThrowsOneSettingsProblem(SettingsProblemKind.WRONG_HEADER,
-        () -> MatsimWriterSettingsFactory.createNetworkWriterSettingsFromYaml(
+    SettingsYamlAssertionUtils.assertThrowsOneSettingsProblem(SettingsProblemKind.WRONG_HEADER,
+        () -> MatsimNetworkWriterSettings.createFromYaml(
             List.of(SettingsSource.ofText("planitIoWriterSettings: 1\nfileName: roads\n"))));
   }
 
   /** Sources stack in order, the last one giving a key winning */
   @Test
   public void stackedFilesTheLaterWinning() {
-    var settings = MatsimWriterSettingsFactory.createNetworkWriterSettingsFromYaml(List.of(
-        text("fileName: roads\nminimumLinkLengthMeters: 2.0\n"), text("minimumLinkLengthMeters: 3.0\n")));
+    var settings = MatsimNetworkWriterSettings.createFromYaml(List.of(
+        text("network:\n  fileName: roads\n  minimumLinkLengthMeters: 2.0\n"),
+        text("network:\n  minimumLinkLengthMeters: 3.0\n")));
     assertEquals("roads", settings.getFileName());
     assertEquals(3.0, settings.getMinimumLinkLengthMeters());
   }
 
-  /** A key of another writer, the zoning writer's here, is a problem naming the key for the network writer */
+  /**
+   * A key of another writer in the section, the zoning writer's here, is a problem naming the key for the network
+   * writer, and so is a section of another writer: the network's modes given to the discrete demands writer
+   */
   @Test
-  public void keyOfAnotherWriterRefused() {
-    assertKeyUnknown(MatsimWriterSettingsFactory::createNetworkWriterSettingsFromYaml,
-        "writeTransferZoneAccess: false\n", "writeTransferZoneAccess");
+  public void keyOrSectionOfAnotherWriterRefused() {
+    assertKeyUnknown(MatsimNetworkWriterSettings::createFromYaml,
+        "network:\n  writeTransferZoneAccess: false\n", "network.writeTransferZoneAccess");
+    assertKeyUnknown(MatsimDiscreteDemandsWriterSettings::createFromYaml,
+        "network:\n  modeMappings: {CAR: car}\n", "network");
+  }
+
+  /**
+   * A key given at the other level is a problem naming it: a writer's own key at the top level, and a key every writer
+   * shares in a writer's section
+   */
+  @Test
+  public void keyAtTheOtherLevelRefused() {
+    assertKeyUnknown(MatsimNetworkWriterSettings::createFromYaml, "fileName: roads\n",
+        "fileName");
+    assertKeyUnknown(MatsimNetworkWriterSettings::createFromYaml,
+        "network:\n  writeAsGZip: false\n", "network.writeAsGZip");
   }
 
   /**
@@ -306,10 +339,63 @@ public class MatsimSettingsFilesTest {
    */
   @Test
   public void modeKeysRefusedWhereTheyDoNothing() {
-    assertKeyUnknown(MatsimWriterSettingsFactory::createPtServicesWriterSettingsFromYaml,
-        "modeMappings: {BUS: pt}\n", "modeMappings");
-    assertKeyUnknown(MatsimWriterSettingsFactory::createNetworkWriterSettingsFromYaml,
-        "useDisaggregateTransitModes: true\n", "useDisaggregateTransitModes");
+    assertKeyUnknown(MatsimPtServicesWriterSettings::createFromYaml,
+        "ptServices:\n  modeMappings: {BUS: pt}\n", "ptServices.modeMappings");
+    assertKeyUnknown(MatsimNetworkWriterSettings::createFromYaml,
+        "network:\n  useDisaggregateTransitModes: true\n", "network.useDisaggregateTransitModes");
+  }
+
+  /**
+   * An intermodal file takes at its top level only the keys every writer shares: a key of a writer's section, and a
+   * section of a type, given there are each a problem naming the key or section
+   */
+  @Test
+  public void keyOrSectionOfNestedSettingsInTheIntermodalFileRefused() {
+    assertKeyUnknown(MatsimIntermodalWriterSettings::createFromYaml,
+        "minimumLinkLengthMeters: 2.5\n", "minimumLinkLengthMeters");
+    assertKeyUnknown(MatsimIntermodalWriterSettings::createFromYaml,
+        "network:\n  minimumLinkLengthMeters: 2.5\n", "network");
+  }
+
+  /**
+   * An intermodal file holds everything in one file: a key every writer shares at its top level, for each of them, and
+   * each writer's own keys inline ("Everything in one file")
+   */
+  @Test
+  public void everythingInOneFile() {
+    var settings = MatsimIntermodalWriterSettings.createFromYaml(List.of(text(
+        "writeAsGZip: false\nintermodal:\n  network:\n    modeMappings: {CAR: car}\n"
+            + "  ptServices:\n    awaitDepartures: true\n")));
+    assertFalse(settings.getNetworkSettings().isWriteAsGZip());
+    assertFalse(settings.getZoningSettings().isWriteAsGZip());
+    assertFalse(settings.getPtServicesSettings().isWriteAsGZip());
+    assertEquals(Map.of(CAR, "car"), modesWritten(settings.getNetworkSettings()));
+    assertTrue(settings.getPtServicesSettings().isAwaitDepartures());
+  }
+
+  /**
+   * A writer gives a shared key another value than the intermodal file's top level from a file in its list ("One writer
+   * gzipped from its own file")
+   */
+  @Test
+  public void oneWriterGzippedFromItsOwnFile() throws IOException {
+    Files.writeString(tempDir.resolve("network_gzip.yaml"), HEADER + "writeAsGZip: true\n");
+    var file = Files.writeString(tempDir.resolve("intermodal.yaml"),
+        HEADER + "writeAsGZip: false\nintermodal:\n  network: [{fileName: roads}, network_gzip.yaml]\n");
+
+    var settings =
+        MatsimIntermodalWriterSettings.createFromYaml(List.of(SettingsSource.ofFile(file)));
+    assertTrue(settings.getNetworkSettings().isWriteAsGZip());
+    assertEquals("roads", settings.getNetworkSettings().getFileName());
+    assertFalse(settings.getZoningSettings().isWriteAsGZip());
+    assertFalse(settings.getPtServicesSettings().isWriteAsGZip());
+  }
+
+  /** A key every writer shares, given inline, is a problem naming its path ("Shared key given inline") */
+  @Test
+  public void sharedKeyGivenInlineRefused() {
+    assertKeyUnknown(MatsimIntermodalWriterSettings::createFromYaml,
+        "intermodal:\n  network:\n    writeAsGZip: false\n", "intermodal.network.writeAsGZip");
   }
 
   /**
@@ -321,13 +407,14 @@ public class MatsimSettingsFilesTest {
   public void sharedFileAndThePartsOwnFileAsAList() throws IOException {
     Files.writeString(tempDir.resolve("matsim_output.yaml"),
         HEADER + "outputDirectory: out\ncountry: Australia\nwriteAsGZip: false\n");
-    Files.writeString(tempDir.resolve("matsim_network.yaml"), HEADER + "fileName: roads\nwriteAsGZip: true\n");
+    Files.writeString(tempDir.resolve("matsim_network.yaml"),
+        HEADER + "writeAsGZip: true\nnetwork:\n  fileName: roads\n");
     var file = Files.writeString(tempDir.resolve("intermodal.yaml"), HEADER
-        + "network: [matsim_output.yaml, matsim_network.yaml]\n"
-        + "zoning: matsim_output.yaml\nptServices: matsim_output.yaml\n");
+        + "intermodal:\n  network: [matsim_output.yaml, matsim_network.yaml]\n"
+        + "  zoning: matsim_output.yaml\n  ptServices: matsim_output.yaml\n");
 
     var settings =
-        MatsimWriterSettingsFactory.createIntermodalWriterSettingsFromYaml(List.of(SettingsSource.ofFile(file)));
+        MatsimIntermodalWriterSettings.createFromYaml(List.of(SettingsSource.ofFile(file)));
     var network = settings.getNetworkSettings();
     assertEquals(tempDir.resolve("out"), Path.of(network.getOutputDirectory()));
     assertEquals(CountryNames.AUSTRALIA, network.getCountry());
@@ -341,18 +428,18 @@ public class MatsimSettingsFilesTest {
   /** Only the modes listed are written, each as the MATSim mode given */
   @Test
   public void onlyTheModesListedWritten() {
-    var settings = MatsimWriterSettingsFactory.createNetworkWriterSettingsFromYaml(
-        List.of(text("modeMappings: {CAR: car, PEDESTRIAN: walk, TRAM: rail}\n")));
+    var settings = MatsimNetworkWriterSettings.createFromYaml(
+        List.of(text("network:\n  modeMappings: {CAR: car, PEDESTRIAN: walk, TRAM: rail}\n")));
     assertEquals(Map.of(CAR, "car", PEDESTRIAN, "walk", TRAM, "rail"), modesWritten(settings));
   }
 
   /** A custom mode, and a blank MATSim mode, are each one problem naming the modes key */
   @Test
   public void customModeAndBlankMatsimModeRefused() {
-    for (var keys : List.of("modeMappings: {CUSTOM: car}\n", "modeMappings: {CAR: ''}\n")) {
-      var problem = SettingsFileAssertionUtils.assertThrowsOneSettingsProblem(SettingsProblemKind.VALUE_REFUSED,
-          () -> MatsimWriterSettingsFactory.createNetworkWriterSettingsFromYaml(List.of(text(keys))));
-      assertEquals("modeMappings", problem.getSubject(), keys);
+    for (var keys : List.of("network:\n  modeMappings: {CUSTOM: car}\n", "network:\n  modeMappings: {CAR: ''}\n")) {
+      var problem = SettingsYamlAssertionUtils.assertThrowsOneSettingsProblem(SettingsProblemKind.VALUE_REFUSED,
+          () -> MatsimNetworkWriterSettings.createFromYaml(List.of(text(keys))));
+      assertEquals("network.modeMappings", problem.getSubject(), keys);
     }
   }
 
@@ -370,17 +457,17 @@ public class MatsimSettingsFilesTest {
         modesWritten(settings));
 
     var file = tempDir.resolve("network.yaml");
-    settings.writeSettingsFile(file, SettingsFileContentType.KEYS_DIFFERING_FROM_DEFAULTS, false);
+    settings.writeToYamlFile(file, SettingsFileContentType.KEYS_DIFFERING_FROM_DEFAULTS, false);
     var readBack =
-        MatsimWriterSettingsFactory.createNetworkWriterSettingsFromYaml(List.of(SettingsSource.ofFile(file)));
+        MatsimNetworkWriterSettings.createFromYaml(List.of(SettingsSource.ofFile(file)));
     assertEquals(modesWritten(settings), modesWritten(readBack));
   }
 
   /** Collapsing switched on in a file, and no rule left by an empty map of rules */
   @Test
   public void collapsingSwitchedOnWithNoRules() {
-    var settings = MatsimWriterSettingsFactory.createDiscreteDemandsWriterSettingsFromYaml(
-        List.of(text("collapseModeChains: true\nmodeCollapseRules: {}\n")));
+    var settings = MatsimDiscreteDemandsWriterSettings.createFromYaml(
+        List.of(text("discreteDemands:\n  collapseModeChains: true\n  modeCollapseRules: {}\n")));
     assertTrue(settings.isCollapseModeChains());
     assertTrue(settings.getModeCollapseRules().isEmpty());
   }
@@ -388,8 +475,8 @@ public class MatsimSettingsFilesTest {
   /** One rule given with fields left out replaces the default rules, the lists left out empty, the flags false */
   @Test
   public void oneRuleGivenWithFieldsLeftOut() {
-    var settings = MatsimWriterSettingsFactory.createDiscreteDemandsWriterSettingsFromYaml(
-        List.of(text("modeCollapseRules:\n  TRAM: {fromConnectors: [PEDESTRIAN]}\n")));
+    var settings = MatsimDiscreteDemandsWriterSettings.createFromYaml(
+        List.of(text("discreteDemands:\n  modeCollapseRules:\n    TRAM: {fromConnectors: [PEDESTRIAN]}\n")));
     assertEquals(Set.of(TRAM), mainModesOf(settings));
     var rule = ruleOf(settings, TRAM);
     assertEquals(List.of(PEDESTRIAN), rule.getAllowedFromConnectors());

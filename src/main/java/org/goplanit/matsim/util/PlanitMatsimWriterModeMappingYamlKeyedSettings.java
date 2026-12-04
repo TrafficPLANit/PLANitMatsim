@@ -22,10 +22,12 @@ import org.goplanit.utils.settings.annotations.SettingsWrite;
  * The settings of the MATSim writers writing PLANit modes as MATSim modes that a settings file can set: the modes key,
  * its write with its read. {@link PlanitMatsimWriterModeMappingSettings} extends it with what code needs on top.
  * <p>
- * A file lists the PLANit modes written to MATSim, each with the MATSim mode it is written as, such as
+ * A file lists, in the writer's section, the PLANit modes written to MATSim, each with the MATSim mode it is written
+ * as, such as for the network writer
  * </p>
  * <pre>
- * modeMappings: {BUS: pt, CAR: car, PEDESTRIAN: walk}
+ * network:
+ *   modeMappings: {BUS: pt, CAR: car, PEDESTRIAN: walk}
  * </pre>
  * <p>
  * and a mode not listed is not written. By default the {@link #DEFAULT_ACTIVATED_MODES} are written, each as its
