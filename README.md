@@ -9,6 +9,53 @@ Repository allowing one to write a PLANit network with or without transit servic
 ATRC Investment: https://doi.org/10.47486/PL104  
 ATRC RAiD: https://hdl.handle.net/102.100.100/102.100.100/399880 
 
+## Settings files
+
+The MATSim writers' settings can be made from YAML settings files, headed `planitMatsimWriterSettings: 1`.
+How the files, their keys and the annotations behind them work is explained in the
+[PLANitUtils technical readme](https://github.com/TrafficPLANit/PLANitUtils/blob/develop/technical_readme.md).
+
+A minimal file:
+
+```yaml
+planitMatsimWriterSettings: 1
+country: Australia
+outputDirectory: matsim
+network:
+  fileName: sydney_network
+```
+
+made into settings and used with
+
+```java
+// country: whose coordinate reference system the files are written in when no destinationCrs is given
+var settings = MatsimNetworkWriterSettings.createFromYaml(
+    List.of(SettingsSource.ofFile(Path.of("matsim_writer.yaml"))));
+var writer = MatsimNetworkWriterFactory.create(settings);
+```
+
+A relative path in a file is read against the folder of that file. The list can hold several files, applied in
+order, so a later file changes what an earlier one set.
+
+Every key with its description and default, a starting point for a file of your own, is written by
+
+```java
+new MatsimNetworkWriterSettings().writeToYamlFile(Path.of("matsim_network_writer.yaml"),
+    SettingsFileContentType.ALL_KEYS, true, true);
+```
+
+with any of these settings classes:
+
+| Writes | Settings class |
+|---|---|
+| the network | `MatsimNetworkWriterSettings` |
+| the zoning | `MatsimZoningWriterSettings` |
+| the public transport services | `MatsimPtServicesWriterSettings` |
+| discrete demands, as plans | `MatsimDiscreteDemandsWriterSettings` |
+| the network, zoning and services | `MatsimIntermodalWriterSettings` |
+
+Keys without a default, such as `inputSource`, are written commented out, to fill in.
+
 ## Development
 
 ### Maven parent

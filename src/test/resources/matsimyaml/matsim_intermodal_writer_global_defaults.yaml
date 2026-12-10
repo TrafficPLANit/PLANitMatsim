@@ -1,0 +1,13 @@
+# The kind of these settings and the version of their keys
+planitMatsimWriterSettings: 1
+intermodal:
+  # The settings of the writers held, each a settings file relative to this file, its keys, or a list of both
+  # --- standard ---
+  # The settings of the network writer: a settings file relative to this file, its keys, or a list of both
+  network: intermodal_network.yaml
+  # --- uncommon ---
+  # The settings of the public transport services writer: a settings file relative to this file, its keys, or a list of
+  # both
+  ptServices: intermodal_ptServices.yaml
+  # The settings of the zoning writer: a settings file relative to this file, its keys, or a list of both
+  zoning: intermodal_zoning.yaml
