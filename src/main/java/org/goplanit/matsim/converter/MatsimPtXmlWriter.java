@@ -5,7 +5,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalTime;
 import java.util.*;
-import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
@@ -20,14 +20,14 @@ import org.goplanit.matsim.xml.MatsimTransitAttributes;
 import org.goplanit.matsim.xml.MatsimTransitElements;
 import org.goplanit.network.layer.macroscopic.MacroscopicNetworkLayerImpl;
 import org.goplanit.service.routed.RoutedServices;
-import org.goplanit.utils.containers.ListUtils;
 import org.goplanit.utils.exceptions.PlanItRunTimeException;
 import org.goplanit.utils.graph.directed.EdgeSegment;
-import org.goplanit.utils.misc.IterableUtils;
+import org.goplanit.utils.graph.directed.EdgeSegmentUtils;
 import org.goplanit.utils.misc.Pair;
 import org.goplanit.utils.misc.StringUtils;
 import org.goplanit.utils.mode.Mode;
 import org.goplanit.utils.network.layer.macroscopic.MacroscopicLinkSegment;
+import org.goplanit.utils.network.layer.physical.LinkSegment;
 import org.goplanit.utils.service.routed.*;
 import org.goplanit.utils.time.ExtendedLocalTime;
 import org.goplanit.utils.xml.PlanitXmlWriterUtils;
@@ -85,95 +85,121 @@ class MatsimPtXmlWriter {
   private boolean loggedFrequencyTripWarning;
 
   /**
+   * Find the link segment of a route's first stop facility, the one its MATSim route starts on. A stop's facility is
+   * on its access link segment, which goes into the stop's node, or leaves it when the stop's node is at the start of
+   * that link segment. In order of preference:
+   * <ol>
+   *   <li>the first leg's own first link segment, when the stop's facility is on it: the stop's node is at the start
+   *   of its access link segment, so nothing arrives along it, as at the start of a route with only a way out. MATSim
+   *   serves the stop at the end of that link segment, one link segment beyond the stop's node;</li>
+   *   <li>for a train, tram or metro, the link segment going into the stop along which the trips of its own line that
+   *   end at this stop arrive, when they all arrive along the same one of the link segments below;</li>
+   *   <li>a link segment going into the stop from behind, so the vehicle carries straight on into the first leg
+   *   without turning back, the first of them in the order of the stop node's link segments;</li>
+   *   <li>the other direction of the first leg's first link segment, so the vehicle turns back at the stop;</li>
+   *   <li>for a train, tram or ferry, a link segment from behind that no trip of its mode uses.</li>
+   * </ol>
+   * Only link segments with a stop facility for the mode are taken.
+   * <p>
+   * Why: in MATSim a stop sits at the end of its facility's link, and a route starts on its first stop's link. The
+   * vehicle is placed at the end of that link, so it never drives it: the choice only says which way the vehicle faces
+   * before it leaves, and it is made from the route's own first leg and line. A train, tram or metro most likely starts
+   * as one of the trips of its own line that end at this stop, so it starts where they arrive: going back the way they
+   * came at the end of a line, or carrying on. The timetable does not say which trip a train runs next, so its line's
+   * trips stand in for that. Ferries are left out: at a wharf on open water, the few trips of a line ending there would
+   * turn every trip of that line starting there around. Otherwise carrying straight on is the normal case. A bus turns
+   * back only where its stop is on the far side of the road and nowhere else. A train, tram or ferry can only arrive
+   * from behind along track or water that its trips use: the model has no vehicles running empty, so nothing arrives
+   * along sidings, a dead end or the track beyond the platform at the end of a line. Where that is all there is behind
+   * the stop, the route starts by turning back, as a train does at a terminus such as Bondi Junction.
+   * </p>
+   *
+   * @param mode of the routed service
+   * @param firstLinkSegment of the trip schedule's first leg
+   * @param linkSegmentsUsedByTrips the link segments the trips of this mode run along, only looked at for a train, tram
+   *                                or ferry
+   * @param linkSegmentsTripsOfLineEndOn the link segments the trips of the routed service's own line end on, only
+   *                                     looked at for a train, tram or metro
+   * @return the link segment, null when the first stop has no stop facility the vehicle can use
+   */
+  private EdgeSegment findFirstStopFacilityLinkSegment(
+      final Mode mode,
+      final EdgeSegment firstLinkSegment,
+      final Set<LinkSegment> linkSegmentsUsedByTrips,
+      final Set<LinkSegment> linkSegmentsTripsOfLineEndOn) {
+    var stopNode = firstLinkSegment.getUpstreamVertex();
+    if (stopFacilityIdHelper.hasStopFacilityId(stopNode, firstLinkSegment, mode)) {
+      return firstLinkSegment;
+    }
+    var otherDirection = firstLinkSegment.getOppositeDirectionSegment();
+    /* the vehicle can arrive along a link segment, unless it is a train, tram or ferry and no trip of its mode
+     * uses it */
+    Predicate<EdgeSegment> canArriveAlong =
+        linkSegment -> !mode.isRailOrWaterMode() || linkSegmentsUsedByTrips.contains(linkSegment);
+    /* the ways into the stop from behind, with a stop facility, split by whether the vehicle can arrive along them */
+    var waysInFromBehind = EdgeSegmentUtils.findEdgeSegmentsOneAllowedTurnAway(firstLinkSegment, true,
+            (wayIn, first) -> wayIn != otherDirection && stopFacilityIdHelper.hasStopFacilityId(stopNode, wayIn, mode))
+        .stream()
+        .collect(Collectors.partitioningBy(canArriveAlong));
+    var inOrderOfPreference = new ArrayList<>(waysInFromBehind.get(true));
+    if (otherDirection != null && stopFacilityIdHelper.hasStopFacilityId(stopNode, otherDirection, mode)) {
+      inOrderOfPreference.add(otherDirection);
+    }
+    inOrderOfPreference.addAll(waysInFromBehind.get(false));
+    /* a train, tram or metro starts where the trips of its own line ending here arrive, when that is one place */
+    var whereTheLineEndsHere = inOrderOfPreference.stream()
+        .filter(linkSegmentsTripsOfLineEndOn::contains)
+        .collect(Collectors.toList());
+    if (mode.isRailMode() && whereTheLineEndsHere.size() == 1) {
+      return whereTheLineEndsHere.get(0);
+    }
+    return inOrderOfPreference.isEmpty() ? null : inOrderOfPreference.get(0);
+  }
+
+  /**
+   * The link segment arriving at the first stop after the first of a trip schedule that has no stop facility on it
+   *
+   * @param mode of the routed service
+   * @param tripSchedule to check
+   * @return the last link segment of the leg arriving at that stop, null when every later stop has a stop facility
+   */
+  private EdgeSegment findLaterStopLinkSegmentWithoutFacility(final Mode mode, final RoutedTripSchedule tripSchedule) {
+    for (var timing : tripSchedule) {
+      var lastLinkSegment = timing.getParentLegSegment().getLastPhysicalLinkSegment();
+      if (!stopFacilityIdHelper.hasStopFacilityId(lastLinkSegment.getDownstreamVertex(), lastLinkSegment, mode)) {
+        return lastLinkSegment;
+      }
+    }
+    return null;
+  }
+
+  /**
    * persisting MATSim transit route's route profile stop
    *
    * @param xmlWriter            to use
-   * @param routedService       service the schedule belongs to
-   * @param relLegTiming         to persist
+   * @param stopFacilityId       of the stop
+   * @param relLegTiming         whose dwell time sets the departure offset
    * @param cumulativeTravelTime to reach this stop
-   * @param upstreamStop         indicates that stop to persist resides upstream of the service leg segment
    * @param servicesSettings     to use
-   * @return true when success, false otherwise
    * @throws XMLStreamException when error
    */
-  private boolean writeMatsimRouteProfileStop(
+  private void writeMatsimRouteProfileStop(
       final XMLStreamWriter xmlWriter,
-      final RoutedService routedService,
+      final long stopFacilityId,
       final RelativeLegTiming relLegTiming,
       final LocalTime cumulativeTravelTime,
-      boolean upstreamStop,
       final MatsimPtServicesWriterSettings servicesSettings) throws XMLStreamException {
-
-    if(!relLegTiming.hasParentLegSegment() || !relLegTiming.getParentLegSegment().hasPhysicalParentSegments()){
-      LOGGER.warning("IGNORE: Found PLANit relative leg timing with missing service leg segment or " +
-          "missing underlying physical link segments, unable to create stop XML Element, should not happen");
-      return false;
-    }
-
-    /* ref id <-- stop facility ref id is based on macroscopic link segment and node location, see
-    #writeMatsimStopFacility */
-    var physicalLinkSegmentsOfLeg = relLegTiming.getParentLegSegment().getPhysicalParentSegments();
-    var accessLinkSegment =
-        upstreamStop ? ListUtils.getFirstValue(physicalLinkSegmentsOfLeg) :
-            ListUtils.getLastValue(physicalLinkSegmentsOfLeg);
-    var accessNode = upstreamStop ? accessLinkSegment.getUpstreamNode() : accessLinkSegment.getDownstreamNode();
-
-    //todo: how do we connect this to transfer zones/connectoids?
-    // answer, probably we do not need to, zone is irrelevant it is about the access point and the mode and link, what
-    // zones no longer matters --> remove zoning from the key
-    // naming of pt facility is a problem if not related to zone
-
-    boolean stopFacilityFound = stopFacilityIdHelper.hasStopFacilityId(
-        accessNode, accessLinkSegment, routedService.getMode());
-    if(!stopFacilityFound && upstreamStop){
-      // if it is an upstream stop it might be the beginning of a route, in which case the connectoid is expected to
-      // be attached to the upstream node, however, in that case the access link segment is likely to be an
-      // upstream link of that node, and not an exit link. Therefore, search the incoming link segments instead in
-      // that case, as this is still a valid mapping if we find it (as long as it is not the directly opposing
-      // link segment, since transit vehicles are expected to not make u-turns (unless it is a ferry or train)
-      // todo: check if this can still happen with new connectoid implementation in PLANit
-      boolean allowStopFacilityUTurn =
-          routedService.getMode().hasPhysicalFeatures() && !routedService.getMode().isRoadMode();
-      final var originalAccessLinkSegment = accessLinkSegment;
-      Function<EdgeSegment, Boolean> oppDirAccessLinkSegmentAllowed = oppositeDirLinkSegment -> (
-          oppositeDirLinkSegment==null ||
-              !oppositeDirLinkSegment.equals(originalAccessLinkSegment) || allowStopFacilityUTurn);
-
-      var stopFacilityAccessLinkSegment = IterableUtils.asStream(
-              accessNode.<MacroscopicLinkSegment>getEntryLinkSegments())
-          .filter(ls -> oppDirAccessLinkSegmentAllowed.apply(ls.getOppositeDirectionSegment()) &&
-              stopFacilityIdHelper.hasStopFacilityId(accessNode, ls, routedService.getMode()))
-          .findFirst();
-      if(stopFacilityAccessLinkSegment.isPresent()){
-        // update
-        accessLinkSegment = stopFacilityAccessLinkSegment.get();
-        upstreamStop = false;
-        //flag
-        stopFacilityFound = true;
-      }
-    }
-
-    if(!stopFacilityFound){
-      LOGGER.severe(String.format("IGNORE No stop facility id registered for PLANit leg timing stop, " +
-          "utilising access link segment %s, on RouteProfile, this shouldn't happen", accessLinkSegment.getXmlId()));
-      return false;
-    }
 
     /* stop */
     PlanitXmlWriterUtils.writeEmptyElement(xmlWriter, MatsimTransitElements.STOP, matsimWriter.getIndentLevel());
 
     /* top ref id */
-    xmlWriter.writeAttribute(MatsimTransitAttributes.REF_ID,
-        String.valueOf(stopFacilityIdHelper.getStopFacilityId(accessNode, accessLinkSegment, routedService.getMode())));
+    xmlWriter.writeAttribute(MatsimTransitAttributes.REF_ID, String.valueOf(stopFacilityId));
 
     /* arrivalOffset */
-    if(!upstreamStop){
-      /* only relevant for NOT the very first leg (first leg we assume is the only one corresponding
-      to an upstream stop)*/
-      // todo: time should be using seconds of day and then use LocalTimeUtils.formatHhMmSs to support beyond 24h format
-      xmlWriter.writeAttribute(
-          MatsimTransitAttributes.ARRIVAL_OFFSET, cumulativeTravelTime.format(MatsimWriter.HHmmssFormat));
-    }
+    // todo: time should be using seconds of day and then use LocalTimeUtils.formatHhMmSs to support beyond 24h format
+    xmlWriter.writeAttribute(
+        MatsimTransitAttributes.ARRIVAL_OFFSET, cumulativeTravelTime.format(MatsimWriter.HHmmssFormat));
 
     /* departureOffset */
     // todo: time should be using seconds of day and then use LocalTimeUtils.formatHhMmSs to support beyond 24h format
@@ -184,92 +210,97 @@ class MatsimPtXmlWriter {
     xmlWriter.writeAttribute(MatsimTransitAttributes.AWAIT_DEPARTURE,
         String.valueOf(servicesSettings.isAwaitDepartures()));
     PlanitXmlWriterUtils.writeNewLine(xmlWriter);
-    return true;
   }
 
   /**
-   * persisting MATSim transit route's route profile ( PLANit trip schedule of a routed service)
+   * persisting MATSim transit route's route profile ( PLANit trip schedule of a routed service), each stop having a
+   * stop facility
    *
-   * @param xmlWriter        to use
-   * @param routedService    service the schedule belongs to
-   * @param tripSchedule     to persist
-   * @param servicesSettings to use
+   * @param xmlWriter                    to use
+   * @param mode                         of the routed service the schedule belongs to
+   * @param tripSchedule                 to persist
+   * @param firstStopFacilityLinkSegment the first stop's stop facility is on
+   * @param servicesSettings             to use
    * @throws XMLStreamException when error
    */
-  private boolean writeMatsimRouteProfile(
-      XMLStreamWriter xmlWriter,
-      RoutedService routedService,
-      RoutedTripSchedule tripSchedule,
-      MatsimPtServicesWriterSettings servicesSettings) throws XMLStreamException {
-
-    if(!tripSchedule.hasRelativeLegTimings()){
-      LOGGER.warning("IGNORE: Found PLANit trip schedule without leg timings, unable to create " +
-          "routeProfile XML Element, should not happen");
-      return false;
-    }
+  private void writeMatsimRouteProfile(
+      final XMLStreamWriter xmlWriter,
+      final Mode mode,
+      final RoutedTripSchedule tripSchedule,
+      final EdgeSegment firstStopFacilityLinkSegment,
+      final MatsimPtServicesWriterSettings servicesSettings) throws XMLStreamException {
 
     /* routeProfile*/
     matsimWriter.writeStartElementNewLine(xmlWriter, MatsimTransitElements.ROUTE_PROFILE, true);
 
     boolean first = true;
-    boolean success = first;
     LocalTime cumulativeTravelTime = LocalTime.MIN;
     for(var timing : tripSchedule){
       if(first){
-        success = writeMatsimRouteProfileStop(
-            xmlWriter, routedService, timing, cumulativeTravelTime, first, servicesSettings);
+        var stopNode = timing.getParentLegSegment().getFirstPhysicalLinkSegment().getUpstreamVertex();
+        writeMatsimRouteProfileStop(xmlWriter,
+            stopFacilityIdHelper.getStopFacilityId(stopNode, firstStopFacilityLinkSegment, mode),
+            timing, cumulativeTravelTime, servicesSettings);
         first = false;
       }
       cumulativeTravelTime =
           cumulativeTravelTime.plusNanos(
               timing.getDwellTime().toNanoOfDay()).plusNanos(timing.getDuration().toNanoOfDay());
-      success = success && writeMatsimRouteProfileStop(
-          xmlWriter, routedService, timing, cumulativeTravelTime, first, servicesSettings);
-      if(!success){
-        break;
-      }
+      var lastLinkSegment = timing.getParentLegSegment().getLastPhysicalLinkSegment();
+      writeMatsimRouteProfileStop(xmlWriter,
+          stopFacilityIdHelper.getStopFacilityId(lastLinkSegment.getDownstreamVertex(), lastLinkSegment, mode),
+          timing, cumulativeTravelTime, servicesSettings);
     }
 
     matsimWriter.writeEndElementNewLine(xmlWriter, true);
-    return success;
   }
 
   /**
-   * persisting MATSim transit route's route links ( PLANit trip schedule legs underlying physical link
-   * segments of a routed service)
+   * persisting a link of a MATSim transit route
    *
-   * @param xmlWriter        to use
-   * @param tripSchedule     to persist
-   * @param servicesSettings to use
+   * @param xmlWriter   to use
+   * @param linkSegment to persist as link
    * @throws XMLStreamException when error
    */
-  private boolean writeMatsimRouteLinkRefs(
-      XMLStreamWriter xmlWriter, RoutedTripSchedule tripSchedule, MatsimPtServicesWriterSettings servicesSettings)
-      throws XMLStreamException {
+  private void writeMatsimRouteLinkRef(XMLStreamWriter xmlWriter, EdgeSegment linkSegment) throws XMLStreamException {
+    PlanitXmlWriterUtils.writeEmptyElement(xmlWriter, MatsimTransitElements.LINK, matsimWriter.getIndentLevel());
+    xmlWriter.writeAttribute(
+        MatsimTransitAttributes.REF_ID,
+        componentIdMappers.getNetworkIdMappers().getMacroscopicLinkSegmentIdMapper().apply(
+            (MacroscopicLinkSegment) linkSegment));
+    PlanitXmlWriterUtils.writeNewLine(xmlWriter);
+  }
 
-    if(!tripSchedule.hasRelativeLegTimings()){
-      LOGGER.warning("IGNORE: Found PLANit trip schedule without leg timings, unable to create route XML " +
-          "Element, should not happen");
-      return false;
-    }
+  /**
+   * persisting MATSim transit route's route links: the link of the first stop's stop facility, then the physical link
+   * segments of the trip schedule's legs, so the route starts where its first stop is served
+   *
+   * @param xmlWriter                    to use
+   * @param tripSchedule                 to persist
+   * @param firstStopFacilityLinkSegment the first stop's stop facility is on
+   * @throws XMLStreamException when error
+   */
+  private void writeMatsimRouteLinkRefs(
+      final XMLStreamWriter xmlWriter,
+      final RoutedTripSchedule tripSchedule,
+      final EdgeSegment firstStopFacilityLinkSegment) throws XMLStreamException {
 
     /* route*/
     matsimWriter.writeStartElementNewLine(xmlWriter, MatsimTransitElements.ROUTE, true);
 
+    /* the vehicle starts on its first stop's link, so MATSim serves that stop, which it does only on the stop's link */
+    var firstLinkSegment = tripSchedule.getFirstRelativeLegTiming().getParentLegSegment().getFirstPhysicalLinkSegment();
+    if (firstStopFacilityLinkSegment != firstLinkSegment) {
+      writeMatsimRouteLinkRef(xmlWriter, firstStopFacilityLinkSegment);
+    }
     for(var timing : tripSchedule){
       /* only extract the underlying physical link segments for MATSim */
       for(var physicalSegment : timing.getParentLegSegment().getPhysicalParentSegments()){
-        PlanitXmlWriterUtils.writeEmptyElement(xmlWriter, MatsimTransitElements.LINK, matsimWriter.getIndentLevel());
-        xmlWriter.writeAttribute(
-                MatsimTransitAttributes.REF_ID,
-                componentIdMappers.getNetworkIdMappers().getMacroscopicLinkSegmentIdMapper().apply(
-                    (MacroscopicLinkSegment) physicalSegment));
-        PlanitXmlWriterUtils.writeNewLine(xmlWriter);
+        writeMatsimRouteLinkRef(xmlWriter, physicalSegment);
       }
     }
 
     matsimWriter.writeEndElementNewLine(xmlWriter, true);
-    return true; //success;
   }
 
   /**
@@ -295,22 +326,30 @@ class MatsimPtXmlWriter {
   }
 
   /**
-   * persisting MATSim transit route ( PLANit trip schedule of a routed service)
+   * persisting MATSim transit route ( PLANit trip schedule of a routed service), one per group of its trip schedules
+   * with the same legs and leg timings, in the order of each group's first trip schedule
+   * <p>
+   * A group whose stops are not all served by a stop facility the vehicle can use is left out whole, with a warning,
+   * and the routed service's other groups are written, so the transit line holds every route that can be written and
+   * no route in part.
+   * </p>
    *
-   * @param xmlWriter           to use
-   * @param networkSettings     to use
-   * @param routedServicesLayer to use
-   * @param routedService       related to the schedule
-   * @param tripsSchedule       to persist
-   * @param servicesSettings    to use
+   * @param xmlWriter               to use
+   * @param networkSettings         to use
+   * @param routedServicesLayer     to use
+   * @param routedService           related to the schedule
+   * @param tripsSchedule           to persist
+   * @param linkSegmentsUsedByTrips the link segments the trips of the routed service's mode run along
+   * @param servicesSettings        to use
    * @throws XMLStreamException when error
    */
-  private boolean writeMatsimTransitRoute(
+  private void writeMatsimTransitRoute(
       XMLStreamWriter xmlWriter,
       MatsimNetworkWriterSettings networkSettings,
       RoutedServicesLayer routedServicesLayer,
       RoutedService routedService,
       RoutedTripsSchedule tripsSchedule,
+      Set<LinkSegment> linkSegmentsUsedByTrips,
       MatsimPtServicesWriterSettings servicesSettings) throws XMLStreamException {
 
     var modeMapping = networkSettings.collectActivatedPlanitModeToMatsimModeMapping(
@@ -322,7 +361,7 @@ class MatsimPtXmlWriter {
     if(StringUtils.isNullOrBlank(mappedMode)){
       LOGGER.warning(String.format("no mapped MATSim mode found for PLANit mode %s, ignore",
           routedService.getMode().getName()));
-      return false;
+      return;
     }
 
     /* in MATSim we cannot have a single schedule with different underlying physical routes or stop timings,
@@ -331,10 +370,13 @@ class MatsimPtXmlWriter {
     Map<List<RelativeLegTiming>, List<RoutedTripSchedule>> tripScheduleGroupedByLegTimings =
         tripsSchedule.groupByRelativeLegTimings();
 
+    /* a train, tram or metro starts where the trips of its own line ending at its first stop arrive, see
+     * findFirstStopFacilityLinkSegment, so gather where this line's trips end once */
+    Set<LinkSegment> linkSegmentsTripsOfLineEndOn =
+        routedService.getMode().isRailMode() ? routedService.getTripInfo().collectLinkSegmentsTripsEndOn() : Set.of();
+
     int uniqueReltimingSeqCounter = 0; // serves as id for MATSim routes within the service
-    boolean success = true;
     for(var tripScheduleList : tripScheduleGroupedByLegTimings.values()){
-      ++uniqueReltimingSeqCounter;
 
       /* group by departure time, which one should hope leads to exactly a SINGLE entry per departure times key,
        * if not then, there duplicate entries in the PLANit memory model */
@@ -358,6 +400,36 @@ class MatsimPtXmlWriter {
         });
       }
 
+      /* in MATSim we now create a new route for all transit schedules with #departure times and THE
+       * EXACT SAME LEG TIMINGS*/
+      var referenceSchedule = scheduleByDepartureTimes.values().stream().findFirst().get().get(0);
+
+      /* every stop needs a stop facility the vehicle can use, otherwise the route is left out whole */
+      if(!referenceSchedule.streamRelativeLegTimings().allMatch(
+          timing -> timing.hasParentLegSegment() && timing.getParentLegSegment().hasPhysicalParentSegments())){
+        LOGGER.warning(String.format("IGNORE: Found PLANit relative leg timing with missing service leg segment or " +
+            "missing underlying physical link segments, transit route of transitLine %s left out", routedServiceId));
+        writerStats.incrementTransitRoutesSkipped();
+        continue;
+      }
+      var firstLinkSegment =
+          referenceSchedule.getFirstRelativeLegTiming().getParentLegSegment().getFirstPhysicalLinkSegment();
+      var firstStopFacilityLinkSegment =
+          findFirstStopFacilityLinkSegment(
+              routedService.getMode(), firstLinkSegment, linkSegmentsUsedByTrips, linkSegmentsTripsOfLineEndOn);
+      var linkSegmentWithoutFacility = firstStopFacilityLinkSegment == null ? firstLinkSegment :
+          findLaterStopLinkSegmentWithoutFacility(routedService.getMode(), referenceSchedule);
+      if(linkSegmentWithoutFacility != null){
+        LOGGER.warning(String.format("No stop facility id registered for PLANit leg timing stop at access link " +
+                "segment %s, transit route of transitLine %s (trip %s) left out",
+            ((MacroscopicLinkSegment) linkSegmentWithoutFacility).getXmlId(), routedServiceId,
+            referenceSchedule.hasExternalId() ? referenceSchedule.getSplitExternalId()[0] :
+                referenceSchedule.getXmlId()));
+        writerStats.incrementTransitRoutesSkipped();
+        continue;
+      }
+      ++uniqueReltimingSeqCounter;
+
       /* transitRoute*/
       matsimWriter.writeStartElement(xmlWriter, MatsimTransitElements.TRANSIT_ROUTE, true);
 
@@ -378,51 +450,44 @@ class MatsimPtXmlWriter {
             xmlWriter, MatsimTransitElements.DESCRIPTION, label, matsimWriter.getIndentLevel());
       }
 
-      /* in MATSim we now create a new route for all transit schedules with #departure times and THE
-       * EXACT SAME LEG TIMINGS*/
-      var referenceSchedule = scheduleByDepartureTimes.values().stream().findFirst().get().get(0);
-
       /* routeProfile */
-      success = writeMatsimRouteProfile(xmlWriter, routedService, referenceSchedule, servicesSettings);
+      writeMatsimRouteProfile(
+          xmlWriter, routedService.getMode(), referenceSchedule, firstStopFacilityLinkSegment, servicesSettings);
 
       /* route */
-      success = writeMatsimRouteLinkRefs(xmlWriter, referenceSchedule, servicesSettings) && success;
+      writeMatsimRouteLinkRefs(xmlWriter, referenceSchedule, firstStopFacilityLinkSegment);
 
       /* departures */
       {
         int departureIndex = 1;
         matsimWriter.writeStartElement(xmlWriter, MatsimTransitElements.DEPARTURES, true);
-        if(success) {
-          PlanitXmlWriterUtils.writeNewLine(xmlWriter);
-          for(var departuretime : orderedDepartureTimes){
-            writeRouteDepartureTime(xmlWriter, ++departureIndex, departuretime);
-          };
-        }
+        PlanitXmlWriterUtils.writeNewLine(xmlWriter);
+        for(var departuretime : orderedDepartureTimes){
+          writeRouteDepartureTime(xmlWriter, ++departureIndex, departuretime);
+        };
         matsimWriter.writeEndElementNewLine(xmlWriter, true);
       }
 
       matsimWriter.writeEndElementNewLine(xmlWriter, true);
-      if(!success){
-        break;
-      }
     }
-    return success;
   }
 
   /**
    * persisting MATSim transit lines
    *
-   * @param xmlWriter           to use
-   * @param networkSettings     to use
-   * @param routedServicesLayer to use
-   * @param routedService       to persist
-   * @param servicesSettings    to use
+   * @param xmlWriter               to use
+   * @param networkSettings         to use
+   * @param routedServicesLayer     to use
+   * @param routedService           to persist
+   * @param linkSegmentsUsedByTrips the link segments the trips of the routed service's mode run along
+   * @param servicesSettings        to use
    */
   private void writeMatsimTransitLine(
       XMLStreamWriter xmlWriter,
       MatsimNetworkWriterSettings networkSettings,
       RoutedServicesLayer routedServicesLayer,
       RoutedService routedService,
+      Set<LinkSegment> linkSegmentsUsedByTrips,
       MatsimPtServicesWriterSettings servicesSettings) {
 
     if(!routedService.getTripInfo().hasScheduleBasedTrips() && !loggedFrequencyTripWarning){
@@ -450,20 +515,16 @@ class MatsimPtXmlWriter {
       PlanitXmlWriterUtils.writeNewLine(xmlWriter);
 
       /* transitRoute (PLANit trip schedule) */
-      boolean success = writeMatsimTransitRoute(
+      writeMatsimTransitRoute(
           xmlWriter,
           networkSettings,
           routedServicesLayer,
           routedService,
           routedService.getTripInfo().getScheduleBasedTrips(),
+          linkSegmentsUsedByTrips,
           servicesSettings);
 
       matsimWriter.writeEndElementNewLine(xmlWriter, true /* undo indentation */ ); // transit schedule
-      if(!success){
-        LOGGER.warning(String.format("Unable to complete a transit route part transitLine %s as expected, " +
-                "XML likely incomplete or corrupted for this entry",
-                componentIdMappers.getRoutedServicesIdMapper().getRoutedServiceRefIdMapper().apply(routedService)));
-      }
     } catch (XMLStreamException e) {
       LOGGER.severe(e.getMessage());
       throw new PlanItRunTimeException("Error while writing MATSim transitLine XML element");
@@ -506,8 +567,13 @@ class MatsimPtXmlWriter {
           return;
         }
 
+        /* a train, tram or ferry can only arrive at its first stop along track or water its trips use, see
+         * findFirstStopFacilityLinkSegment, so gather those link segments once for the mode */
+        Set<LinkSegment> linkSegmentsUsedByTrips =
+            mode.isRailOrWaterMode() ? servicesByMode.collectLinkSegmentsUsedByTrips() : Set.of();
         servicesByMode.streamSortedBy(RoutedService::getId).forEach( service -> {
-            writeMatsimTransitLine(xmlWriter, networkSettings, routedServicesLayer, service, servicesSettings);
+            writeMatsimTransitLine(
+                xmlWriter, networkSettings, routedServicesLayer, service, linkSegmentsUsedByTrips, servicesSettings);
         }); // services
 
       }); // mode

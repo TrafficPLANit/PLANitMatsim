@@ -10,6 +10,7 @@ import org.goplanit.utils.id.IdGroupingToken;
 import org.goplanit.utils.mode.Mode;
 import org.goplanit.utils.mode.PredefinedModeType;
 import org.goplanit.utils.network.layer.MacroscopicNetworkLayer;
+import org.goplanit.utils.network.layer.macroscopic.MacroscopicLink;
 import org.goplanit.utils.network.layer.macroscopic.MacroscopicLinkSegment;
 import org.goplanit.utils.network.layer.macroscopic.MacroscopicLinkSegmentType;
 import org.goplanit.utils.network.layer.physical.Node;
@@ -90,5 +91,28 @@ public final class NetworkLayerTestUtils {
     segment.setXmlId(String.valueOf(segment.getId()));
     segment.setLinkSegmentType(type);
     return segment;
+  }
+
+  /**
+   * Register a two-way link between two nodes, with a straight geometry and a length of 0.1 km, and a link segment of
+   * the type in each direction, each the other's opposite direction
+   *
+   * @param layer to register the link and its link segments on
+   * @param a node A of the link
+   * @param b node B of the link
+   * @param type of both link segments
+   * @return the link
+   */
+  public static MacroscopicLink registerLinkWithTwoSegments(
+      MacroscopicNetworkLayer layer, Node a, Node b, MacroscopicLinkSegmentType type) {
+    var link = layer.getLinks().getFactory().registerNew(a, b, 0.1, true);
+    link.setXmlId(String.valueOf(link.getId()));
+    link.setGeometry(PlanitJtsUtils.createLineString(a.getPosition().getCoordinate(), b.getPosition().getCoordinate()));
+    for (boolean directionAb : List.of(true, false)) {
+      var segment = layer.getLinkSegments().getFactory().registerNew(link, directionAb, true);
+      segment.setXmlId(String.valueOf(segment.getId()));
+      segment.setLinkSegmentType(type);
+    }
+    return link;
   }
 }

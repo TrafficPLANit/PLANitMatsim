@@ -160,6 +160,8 @@ public class SydneyPlanit2MatsimTest {
       /* perform the conversion*/
       IntermodalConverterFactory.create(planitReader, matsimWriter).convertWithServices();
 
+      /* every stop of every route along the route's links, from the first stop on, so MATSim can serve them */
+      MatsimAssertionUtils.assertStopsAlongTransitRoutes(MATSIM_OUTPUT_DIR.toString());
       MatsimAssertionUtils.assertNetworkFilesSimilar(MATSIM_OUTPUT_DIR, MATSIM_REF_DIR);
       MatsimAssertionUtils.assertTransitScheduleFilesSimilar(MATSIM_OUTPUT_DIR, MATSIM_REF_DIR);
       assertTrue(MatsimAssertionUtils.isNetworkGeometryFilesSimilar(MATSIM_OUTPUT_DIR,MATSIM_REF_DIR));
@@ -178,6 +180,7 @@ public class SydneyPlanit2MatsimTest {
       assertEquals(255, ptStats.getTransitRoutesWritten());
       assertEquals(255, ptStats.getTransitRoutesWritten(MatsimBuiltInMode.PT.getValue()));
       assertEquals(0, ptStats.getTransitRoutesWritten(MatsimBuiltInMode.CAR.getValue()));
+      assertEquals(0, ptStats.getTransitRoutesSkipped());
 
     } catch (final Exception e) {
       e.printStackTrace();

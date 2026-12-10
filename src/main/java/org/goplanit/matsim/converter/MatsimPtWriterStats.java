@@ -14,11 +14,6 @@ import java.util.concurrent.atomic.LongAdder;
 public class MatsimPtWriterStats {
 
   /**
-   * Constructor.
-   */
-  public MatsimPtWriterStats() {}
-
-  /**
    * Number of stop facilities written.
    */
   private final LongAdder stopFacilitiesWritten = new LongAdder();
@@ -32,6 +27,16 @@ public class MatsimPtWriterStats {
    * Number of transit routes written per MATSim mode.
    */
   private final Map<String, LongAdder> transitRoutesWrittenByMode = new TreeMap<>();
+
+  /**
+   * Number of transit routes left out, a stop of theirs having no stop facility the vehicle can use.
+   */
+  private final LongAdder transitRoutesSkipped = new LongAdder();
+
+  /**
+   * Constructor.
+   */
+  public MatsimPtWriterStats() {}
 
   /**
    * Make the given MATSim modes countable, so that a mode carrying no routes at all is still reported rather than
@@ -65,6 +70,13 @@ public class MatsimPtWriterStats {
    */
   public void incrementTransitRoutesWritten(String matsimMode) {
     transitRoutesWrittenByMode.computeIfAbsent(matsimMode, mode -> new LongAdder()).increment();
+  }
+
+  /**
+   * Increment the number of transit routes left out.
+   */
+  public void incrementTransitRoutesSkipped() {
+    transitRoutesSkipped.increment();
   }
 
   /**
@@ -106,6 +118,15 @@ public class MatsimPtWriterStats {
   }
 
   /**
+   * The number of transit routes left out, a stop of theirs having no stop facility the vehicle can use
+   *
+   * @return transit routes skipped
+   */
+  public long getTransitRoutesSkipped() {
+    return transitRoutesSkipped.longValue();
+  }
+
+  /**
    * Get the number of transit routes written per MATSim mode.
    *
    * @return transit routes written by mode
@@ -130,6 +151,7 @@ public class MatsimPtWriterStats {
       builder.append(String.format("  - for mode %-20s: %s%n", entry.getKey(),
           LoggingUtils.countWithPercentage(entry.getValue(), getTransitRoutesWritten())));
     }
+    builder.append(String.format("  Transit routes skipped         : %d%n", getTransitRoutesSkipped()));
     return builder.toString();
   }
 
@@ -140,5 +162,6 @@ public class MatsimPtWriterStats {
     stopFacilitiesWritten.reset();
     transitLinesWritten.reset();
     transitRoutesWrittenByMode.clear();
+    transitRoutesSkipped.reset();
   }
 }
