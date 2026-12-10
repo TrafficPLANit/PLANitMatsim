@@ -69,14 +69,14 @@ class MatsimPtMatrixBasedRouterWriter {
         transferConnectoid.getAccessZoneEntriesStream(ZoneConnectoidType.PT_VEHICLE_STOP).forEach( entry ->
         {
           var stopEntry = (DirectedConnectoidAccessZoneEntry)entry;
+          var node = transferConnectoid.getReferenceVertex();
           for(var mode : stopEntry.getExplicitlyAllowedModes()){
-            for(var stopEntryAccessSegment : stopEntry.getAccessLinkSegments()){
+            for(var stopFacilityLinkSegment :
+                stopFacilityIdHelper.collectStopFacilityLinkSegments(node, stopEntry.getAccessLinkSegments(), mode)){
               sb.delete(0, Integer.MAX_VALUE);
               // needs a point where the stop location is (unrelated to link)
-              var coord = zoningWriter.extractDestinationCrsCompatibleCoordinate(
-                  transferConnectoid.getReferenceVertex().getPosition());
-              sb.append(stopFacilityIdHelper.getStopFacilityId(
-                      transferConnectoid.getReferenceVertex(), stopEntryAccessSegment, mode)).
+              var coord = zoningWriter.extractDestinationCrsCompatibleCoordinate(node.getPosition());
+              sb.append(stopFacilityIdHelper.getStopFacilityId(node, stopFacilityLinkSegment, mode)).
                   append(CharacterUtils.COMMA).
                   append(dm.format(coord.x)).
                   append(CharacterUtils.COMMA).

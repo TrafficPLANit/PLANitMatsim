@@ -85,19 +85,18 @@ class MatsimPtXmlWriter {
   private boolean loggedFrequencyTripWarning;
 
   /**
-   * Find the link segment of a route's first stop facility, the one its MATSim route starts on. A stop's facility is
-   * on its access link segment, which goes into the stop's node, or leaves it when the stop's node is at the start of
-   * that link segment. In order of preference:
+   * Find the link segment of a route's first stop facility, the one its MATSim route starts on. A stop's facilities
+   * are on link segments going into the stop's node, see {@link MatsimStopFacilityIdHelper}. In order of preference:
    * <ol>
-   *   <li>the first leg's own first link segment, when the stop's facility is on it: the stop's node is at the start
-   *   of its access link segment, so nothing arrives along it, as at the start of a route with only a way out. MATSim
-   *   serves the stop at the end of that link segment, one link segment beyond the stop's node;</li>
    *   <li>for a train, tram or metro, the link segment going into the stop along which the trips of its own line that
    *   end at this stop arrive, when they all arrive along the same one of the link segments below;</li>
    *   <li>a link segment going into the stop from behind, so the vehicle carries straight on into the first leg
    *   without turning back, the first of them in the order of the stop node's link segments;</li>
    *   <li>the other direction of the first leg's first link segment, so the vehicle turns back at the stop;</li>
-   *   <li>for a train, tram or ferry, a link segment from behind that no trip of its mode uses.</li>
+   *   <li>for a train, tram or ferry, a link segment from behind that no trip of its mode uses;</li>
+   *   <li>the first leg's own first link segment, for a stop with nothing going into its node, as at the start of a
+   *   route with only a way out: its facility stays on that link segment, and MATSim serves it at that link segment's
+   *   end.</li>
    * </ol>
    * Only link segments with a stop facility for the mode are taken.
    * <p>
@@ -128,9 +127,6 @@ class MatsimPtXmlWriter {
       final Set<LinkSegment> linkSegmentsUsedByTrips,
       final Set<LinkSegment> linkSegmentsTripsOfLineEndOn) {
     var stopNode = firstLinkSegment.getUpstreamVertex();
-    if (stopFacilityIdHelper.hasStopFacilityId(stopNode, firstLinkSegment, mode)) {
-      return firstLinkSegment;
-    }
     var otherDirection = firstLinkSegment.getOppositeDirectionSegment();
     /* the vehicle can arrive along a link segment, unless it is a train, tram or ferry and no trip of its mode
      * uses it */
@@ -153,7 +149,11 @@ class MatsimPtXmlWriter {
     if (mode.isRailMode() && whereTheLineEndsHere.size() == 1) {
       return whereTheLineEndsHere.get(0);
     }
-    return inOrderOfPreference.isEmpty() ? null : inOrderOfPreference.get(0);
+    if (!inOrderOfPreference.isEmpty()) {
+      return inOrderOfPreference.get(0);
+    }
+    /* a stop with nothing going into its node keeps its facility on the link segment leaving it */
+    return stopFacilityIdHelper.hasStopFacilityId(stopNode, firstLinkSegment, mode) ? firstLinkSegment : null;
   }
 
   /**
@@ -617,10 +617,12 @@ class MatsimPtXmlWriter {
       TransferConnectoids transferConnectoids,
       MatsimZoningWriterSettings zoningWriterSettings){
 
+    /* a stop at the start of its access link segment may share its facility with another stop at its node */
+    var writtenStopFacilityIds = new HashSet<Long>();
     transferConnectoids.streamSortedBy(TransferConnectoid::getId).forEach( transferConnectoid -> {
       transferConnectoid.getAccessZoneEntriesStream(ZoneConnectoidType.PT_VEHICLE_STOP).forEach(ae -> {
-        writeMatsimStopFacilitiesForAccessZoneEntry(
-            xmlWriter, transferConnectoid, (DirectedConnectoidAccessZoneEntry) ae, zoningWriterSettings);
+        writeMatsimStopFacilitiesForAccessZoneEntry(xmlWriter, transferConnectoid,
+            (DirectedConnectoidAccessZoneEntry) ae, zoningWriterSettings, writtenStopFacilityIds);
         writerStats.incrementStopFacilitiesWritten();
       });
     });
@@ -634,12 +636,14 @@ class MatsimPtXmlWriter {
    * @param transferConnectoid   to convert to stop facility
    * @param stopLocationEntry    of connectoid that is the stop facility
    * @param zoningWriterSettings to use
+   * @param writtenStopFacilityIds the stop facilities written so far, each written once, this entry's added
    */
   private void writeMatsimStopFacilitiesForAccessZoneEntry(
       XMLStreamWriter xmlWriter,
       TransferConnectoid transferConnectoid,
       DirectedConnectoidAccessZoneEntry stopLocationEntry,
-      MatsimZoningWriterSettings zoningWriterSettings) {
+      MatsimZoningWriterSettings zoningWriterSettings,
+      Set<Long> writtenStopFacilityIds) {
 
     if(!stopLocationEntry.hasExplicitlyAllowedModes()){
       LOGGER.warning(String.format("Expected explicitly listed mode for PLANit pt stop location, but found none for" +
@@ -647,11 +651,21 @@ class MatsimPtXmlWriter {
       return;
     }
 
+    var node = transferConnectoid.getReferenceVertex();
     for(var mode : stopLocationEntry.getExplicitlyAllowedModes()){
-      for(var accessSegment : stopLocationEntry.getAccessLinkSegments()){
+      for(var stopFacilityLinkSegment :
+          stopFacilityIdHelper.collectStopFacilityLinkSegments(node, stopLocationEntry.getAccessLinkSegments(), mode)){
 
-        long stopFacilityId = stopFacilityIdHelper.getStopFacilityId(
-            transferConnectoid.getReferenceVertex(), accessSegment, mode);
+        long stopFacilityId = stopFacilityIdHelper.getStopFacilityId(node, stopFacilityLinkSegment, mode);
+        if(!writtenStopFacilityIds.add(stopFacilityId)){
+          continue;
+        }
+        if(!stopFacilityLinkSegment.isDownstreamVertex(node)){
+          LOGGER.warning(String.format("Stop of connectoid %s is at the start of link segment %s and nothing going " +
+                  "into its node permits mode %s: MATSim serves its stop facility %d at that link segment's end",
+              transferConnectoid.getIdsAsString(), ((MacroscopicLinkSegment) stopFacilityLinkSegment).getXmlId(),
+              mode.getName(), stopFacilityId));
+        }
         try {
           PlanitXmlWriterUtils.writeEmptyElement(
               xmlWriter, MatsimTransitElements.STOP_FACILITY, matsimWriter.getIndentLevel());
@@ -679,7 +693,7 @@ class MatsimPtXmlWriter {
             /* LINK REF ID */
             xmlWriter.writeAttribute( MatsimTransitAttributes.LINK_REF_ID,
                 componentIdMappers.getNetworkIdMappers().getMacroscopicLinkSegmentIdMapper().apply(
-                    (MacroscopicLinkSegment) accessSegment));
+                    (MacroscopicLinkSegment) stopFacilityLinkSegment));
 
             /* NAME - based on the transfer zone names if any */
             String stopFacilityName = null;

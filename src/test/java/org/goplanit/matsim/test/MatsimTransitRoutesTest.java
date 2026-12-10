@@ -9,7 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.nio.file.Path;
 import java.time.LocalTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.logging.Logger;
 
 import org.goplanit.logging.Logging;
@@ -47,8 +49,9 @@ import org.junit.jupiter.api.io.TempDir;
  * Tests how the MATSim writer lays out the transit routes of bus and train services on small hand-made networks: a
  * route starts on its first stop's link, a first stop on the opposite direction is used when there is no other, a
  * train starts where the trips of its line ending there arrive, else goes on from its first stop unless no trip runs
- * on the track behind it, a ferry does not look at its line, and a route that cannot be written is left out while the
- * line's other routes are written
+ * on the track behind it, a ferry does not look at its line, a route that cannot be written is left out while the
+ * line's other routes are written, and a stop at the start of its access link segment is served from the link
+ * segments going into its node that permit each mode, or from that access link segment when nothing goes into it
  *
  * @author markr
  */
@@ -114,11 +117,24 @@ public class MatsimTransitRoutesTest {
    * @param accessLinkSegments the vehicles stop at the end of
    */
   private void stop(MacroscopicLinkSegment... accessLinkSegments) {
+    stop(true, accessLinkSegments);
+  }
+
+  /**
+   * A stop of buses, trains and ferries: a transfer zone at the node of its first access link segment, its end or its
+   * start, with a connectoid there for each access link segment
+   *
+   * @param atEnd true for a stop at the end of its access link segments, false for one at their start, as a stop at
+   *              the start of a route with only a way out
+   * @param accessLinkSegments of the stop
+   */
+  private void stop(boolean atEnd, MacroscopicLinkSegment... accessLinkSegments) {
     var transferZone = zoning.getTransferZones().getFactory().registerNew(TransferZoneType.POLE, true);
-    transferZone.setGeometry(accessLinkSegments[0].getDownstreamVertex().getPosition());
+    transferZone.setGeometry((atEnd ? accessLinkSegments[0].getDownstreamVertex() :
+        accessLinkSegments[0].getUpstreamVertex()).getPosition());
     for (var accessLinkSegment : accessLinkSegments) {
       var connectoid = zoning.getTransferConnectoids().getFactory().registerNewWithDirectedEntry(
-          transferZone, true, accessLinkSegment, ZoneConnectoidType.PT_VEHICLE_STOP);
+          transferZone, atEnd, accessLinkSegment, ZoneConnectoidType.PT_VEHICLE_STOP);
       connectoid.setXmlId(String.valueOf(connectoid.getId()));
       var accessZoneEntry = connectoid.getAccessZoneEntry(transferZone, ZoneConnectoidType.PT_VEHICLE_STOP);
       accessZoneEntry.addExplicitAllowedMode(bus);
@@ -541,5 +557,146 @@ public class MatsimTransitRoutesTest {
     var throughStopsAandB = List.of(segment30.getXmlId(), segment01.getXmlId());
     assertEquals(List.of(throughStopsAandB, throughStopsAandB),
         MatsimAssertionUtils.collectTransitRouteLinks(outputDir.toString()));
+  }
+
+  /**
+   * "A later stop at the start of its link segment": stop B's node is at the start of 1-&gt;2, so its facility goes on
+   * 0-&gt;1, the link segment going into its node, where MATSim serves it at node 1 and the leg from A arrives
+   * <pre>
+   *   3 --&gt; 0 --&gt; 1 --&gt; 2      one-way
+   *   stop A at 0 reached along 3-&gt;0, stop B at the start of 1-&gt;2, stop C at 2 reached along 1-&gt;2
+   * </pre>
+   *
+   * @throws Exception when writing fails
+   */
+  @Test
+  public void laterStopAtTheStartOfItsLinkSegmentIsServedAtItsNode() throws Exception {
+    Node node0 = registerNodeAt(layer, 0, 0);
+    Node node1 = registerNodeAt(layer, 100, 0);
+    Node node2 = registerNodeAt(layer, 200, 0);
+    Node node3 = registerNodeAt(layer, -100, 0);
+    var segment30 = registerLinkWithOneSegment(layer, node3, node0, way);
+    var segment01 = registerLinkWithOneSegment(layer, node0, node1, way);
+    var segment12 = registerLinkWithOneSegment(layer, node1, node2, way);
+    stop(segment30);
+    stop(false, segment12);
+    stop(segment12);
+    var serviceNodeB = serviceNode();
+    trip(service(bus), 1, legSegment(serviceNode(), serviceNodeB, segment01),
+        legSegment(serviceNodeB, serviceNode(), segment12));
+
+    var writer = write();
+
+    MatsimAssertionUtils.assertStopsAlongTransitRoutes(outputDir.toString());
+    assertEquals(List.of(List.of(segment30.getXmlId(), segment01.getXmlId(), segment12.getXmlId())),
+        MatsimAssertionUtils.collectTransitRouteLinks(outputDir.toString()));
+    assertEquals(0, writer.getRoutedServicesWriterStats().getPtWriterStats().getTransitRoutesSkipped());
+  }
+
+  /**
+   * "A first stop at the start of its link segment": stop A's node is at the start of 0-&gt;1, so its facility goes on
+   * 3-&gt;0, the link segment going into its node, and the route starts there, MATSim serving it at node 0
+   * <pre>
+   *   3 --&gt; 0 --&gt; 1      one-way
+   *   stop A at the start of 0-&gt;1, stop B at 1 reached along 0-&gt;1
+   * </pre>
+   *
+   * @throws Exception when writing fails
+   */
+  @Test
+  public void firstStopAtTheStartOfItsLinkSegmentStartsOnTheWayIntoItsNode() throws Exception {
+    Node node0 = registerNodeAt(layer, 0, 0);
+    Node node1 = registerNodeAt(layer, 100, 0);
+    Node node3 = registerNodeAt(layer, -100, 0);
+    var segment30 = registerLinkWithOneSegment(layer, node3, node0, way);
+    var segment01 = registerLinkWithOneSegment(layer, node0, node1, way);
+    stop(false, segment01);
+    stop(segment01);
+    trip(service(bus), 1, legSegment(serviceNode(), serviceNode(), segment01));
+
+    var writer = write();
+
+    MatsimAssertionUtils.assertStopsAlongTransitRoutes(outputDir.toString());
+    assertEquals(List.of(List.of(segment30.getXmlId(), segment01.getXmlId())),
+        MatsimAssertionUtils.collectTransitRouteLinks(outputDir.toString()));
+    assertEquals(0, writer.getRoutedServicesWriterStats().getPtWriterStats().getTransitRoutesSkipped());
+  }
+
+  /**
+   * "Each mode its own way in": stop B's node is at the start of 1-&gt;2, buses reach node 1 only along 0-&gt;1 and
+   * trains only along 3-&gt;1, so B's bus facility goes on 0-&gt;1 and its train facility on 3-&gt;1, and each route
+   * arrives at B along its own
+   * <pre>
+   *   4 --&gt; 0 --&gt; 1 --&gt; 2      one-way; 4-&gt;0 and 0-&gt;1 buses only, 1-&gt;2 every mode
+   *               ^
+   *               |               5-&gt;3 and 3-&gt;1 trains only
+   *         5 --&gt; 3
+   *   stop A at 0 reached along 4-&gt;0, stop D at 3 reached along 5-&gt;3, stop B at the start of 1-&gt;2, stop C at 2
+   *   reached along 1-&gt;2; buses run A, B, C and trains D, B, C
+   * </pre>
+   *
+   * @throws Exception when writing fails
+   */
+  @Test
+  public void stopAtTheStartOfItsLinkSegmentIsServedFromTheWayInOfEachMode() throws Exception {
+    var busesOnly = registerLinkSegmentTypeAllowing(layer, "busesOnly", 1000, 50, bus);
+    var trainsOnly = registerLinkSegmentTypeAllowing(layer, "trainsOnly", 1000, 50, train);
+    Node node0 = registerNodeAt(layer, 0, 0);
+    Node node1 = registerNodeAt(layer, 100, 0);
+    Node node2 = registerNodeAt(layer, 200, 0);
+    Node node3 = registerNodeAt(layer, 100, -100);
+    Node node4 = registerNodeAt(layer, -100, 0);
+    Node node5 = registerNodeAt(layer, 100, -200);
+    var segment40 = registerLinkWithOneSegment(layer, node4, node0, busesOnly);
+    var segment01 = registerLinkWithOneSegment(layer, node0, node1, busesOnly);
+    var segment12 = registerLinkWithOneSegment(layer, node1, node2, way);
+    var segment53 = registerLinkWithOneSegment(layer, node5, node3, trainsOnly);
+    var segment31 = registerLinkWithOneSegment(layer, node3, node1, trainsOnly);
+    stop(segment40);
+    stop(segment53);
+    stop(false, segment12);
+    stop(segment12);
+    var busStopB = serviceNode();
+    trip(service(bus), 1, legSegment(serviceNode(), busStopB, segment01),
+        legSegment(busStopB, serviceNode(), segment12));
+    var trainStopB = serviceNode();
+    trip(service(train), 1, legSegment(serviceNode(), trainStopB, segment31),
+        legSegment(trainStopB, serviceNode(), segment12));
+
+    var writer = write();
+
+    MatsimAssertionUtils.assertStopsAlongTransitRoutes(outputDir.toString());
+    var busRoute = List.of(segment40.getXmlId(), segment01.getXmlId(), segment12.getXmlId());
+    var trainRoute = List.of(segment53.getXmlId(), segment31.getXmlId(), segment12.getXmlId());
+    assertEquals(Set.of(busRoute, trainRoute),
+        new HashSet<>(MatsimAssertionUtils.collectTransitRouteLinks(outputDir.toString())));
+    assertEquals(0, writer.getRoutedServicesWriterStats().getPtWriterStats().getTransitRoutesSkipped());
+  }
+
+  /**
+   * "A first stop with no way in": stop A's node is at the start of 0-&gt;1 and nothing goes into it, so its facility
+   * stays on 0-&gt;1 and the route starts there, MATSim serving it at the end of 0-&gt;1
+   * <pre>
+   *   0 --&gt; 1      one-way
+   *   stop A at the start of 0-&gt;1, stop B at 1 reached along 0-&gt;1
+   * </pre>
+   *
+   * @throws Exception when writing fails
+   */
+  @Test
+  public void firstStopWithNoWayInStartsOnTheLinkSegmentLeavingIt() throws Exception {
+    Node node0 = registerNodeAt(layer, 0, 0);
+    Node node1 = registerNodeAt(layer, 100, 0);
+    var segment01 = registerLinkWithOneSegment(layer, node0, node1, way);
+    stop(false, segment01);
+    stop(segment01);
+    trip(service(bus), 1, legSegment(serviceNode(), serviceNode(), segment01));
+
+    var writer = write();
+
+    MatsimAssertionUtils.assertStopsAlongTransitRoutes(outputDir.toString());
+    assertEquals(List.of(List.of(segment01.getXmlId())),
+        MatsimAssertionUtils.collectTransitRouteLinks(outputDir.toString()));
+    assertEquals(0, writer.getRoutedServicesWriterStats().getPtWriterStats().getTransitRoutesSkipped());
   }
 }
