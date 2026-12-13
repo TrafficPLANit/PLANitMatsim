@@ -8,6 +8,12 @@ package org.goplanit.matsim.xml;
  */
 public class MatsimElements {
 
+  /**
+   * Default constructor
+   */
+  public MatsimElements() {
+  }
+
   /** attributes */
   public static final String ATTRIBUTES = "attributes";
 

@@ -124,6 +124,7 @@ public class MatsimPtServicesWriterSettings extends PlanitMatsimWriterSettings {
   // getters-settings
 
   /**
+   * Flag indicating if transit routes await departure based on their schedule
    *
    * @return await departures flag
    */

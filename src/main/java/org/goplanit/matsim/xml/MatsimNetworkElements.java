@@ -8,6 +8,12 @@ package org.goplanit.matsim.xml;
  */
 public class MatsimNetworkElements {
 
+  /**
+   * Default constructor
+   */
+  public MatsimNetworkElements() {
+  }
+
   /** links */
   public static final String LINKS = "links";
 

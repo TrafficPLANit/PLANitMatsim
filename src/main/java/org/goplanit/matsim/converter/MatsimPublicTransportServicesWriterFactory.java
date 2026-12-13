@@ -12,6 +12,12 @@ import org.goplanit.zoning.Zoning;
  */
 public class MatsimPublicTransportServicesWriterFactory {
 
+  /**
+   * Default constructor
+   */
+  public MatsimPublicTransportServicesWriterFactory() {
+  }
+
   /** Create a MatsimRoutedServicesWriter which persists PLANit routed services in a public transport schedule in
    * MATSIM format in current working directory
    *

@@ -32,6 +32,7 @@ public abstract class MatsimWriter<T> extends CrsWriterImpl<T> {
    * The logger of this class
    */
   private static final Logger LOGGER = Logger.getLogger(MatsimWriter.class.getCanonicalName());
+  /** format to write times of day as HH:mm:ss */
   public static final DateTimeFormatter HHmmssFormat = DateTimeFormatter.ofPattern("HH:mm:ss");
 
   /** track indentation level */

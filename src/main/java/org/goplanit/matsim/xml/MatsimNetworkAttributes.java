@@ -8,6 +8,12 @@ package org.goplanit.matsim.xml;
  */
 public class MatsimNetworkAttributes {
 
+  /**
+   * Default constructor
+   */
+  public MatsimNetworkAttributes() {
+  }
+
   /** origid */
   public static final String ORIGID = "origid";  
   
@@ -47,6 +53,7 @@ public class MatsimNetworkAttributes {
 
   /** disallowednextlinks */
   public static final String DISALLOWED_NEXT_LINKS = "disallowedNextLinks";
+  /** class of the disallowedNextLinks attribute element */
   public static final String DISALLOWED_NEXT_LINKS_CLASS_VALUE =
       "org.matsim.core.network.turnRestrictions.DisallowedNextLinks";
   

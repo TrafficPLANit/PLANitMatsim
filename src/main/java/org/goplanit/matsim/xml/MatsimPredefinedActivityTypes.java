@@ -5,6 +5,12 @@ package org.goplanit.matsim.xml;
  */
 public class MatsimPredefinedActivityTypes {
 
+  /**
+   * Default constructor
+   */
+  public MatsimPredefinedActivityTypes() {
+  }
+
   /** interaction_ */
   public static final String INTERACTION_SUFFIX = "_interaction";
 

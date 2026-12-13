@@ -635,8 +635,10 @@ public class MatsimNetworkWriter extends MatsimWriter<LayeredNetwork<?,?>> imple
    */
   public static final String DEFAULT_NETWORK_GEOMETRY_FILE_NAME = "network_geometry";
 
+  /** default name of the pt stops csv file */
   public static final String DEFAULT_PT_STOPS_FILE_NAME = "ptStops";
 
+  /** default extension of the pt stops csv file */
   public static final String DEFAULT_PT_STOPS_FILE_NAME_EXTENSION = ".csv";
 
   /**
