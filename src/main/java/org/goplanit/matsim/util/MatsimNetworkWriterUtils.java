@@ -9,7 +9,16 @@ import java.util.Map;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.logging.Logger;
 
+/**
+ * Utilities for the MATSim network writer, mapping PLANit link segments to MATSim link ids
+ */
 public class MatsimNetworkWriterUtils {
+
+  /**
+   * Default constructor
+   */
+  public MatsimNetworkWriterUtils() {
+  }
 
   private static final Logger LOGGER = Logger.getLogger(MatsimNetworkWriterUtils.class.getCanonicalName());
 
@@ -42,6 +51,16 @@ public class MatsimNetworkWriterUtils {
     return matsimMappedId;
   }
 
+  /**
+   * Get the MATSim link id of a link segment. When external ids are used, it should already be among the used external
+   * MATSim ids, otherwise a severe message is logged
+   *
+   * @param linkSegment to get MATSim link id for
+   * @param idMapperType chosen idMapper type
+   * @param networkSegmentIdMapper to use
+   * @param usedExternalMatsimIds external MATSim ids that are used already
+   * @return mapped MATSim link id
+   */
   public static String getMappedMatsimLinkId(
       MacroscopicLinkSegment linkSegment,
       final IdMapperType idMapperType,

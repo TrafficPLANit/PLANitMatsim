@@ -8,6 +8,12 @@ import org.goplanit.utils.locale.CountryNames;
  *
  */
 public class MatsimNetworkWriterFactory {
+
+  /**
+   * Default constructor
+   */
+  public MatsimNetworkWriterFactory() {
+  }
   
   /** Create a PLANitMatsimWriter which persists PLANit networks in MATSIM network format in current working directory
    * 

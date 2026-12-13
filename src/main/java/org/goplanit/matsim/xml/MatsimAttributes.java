@@ -8,6 +8,12 @@ package org.goplanit.matsim.xml;
  */
 public class MatsimAttributes {
 
+  /**
+   * Default constructor
+   */
+  public MatsimAttributes() {
+  }
+
   /** id */
   public static final String ID = "id";
 

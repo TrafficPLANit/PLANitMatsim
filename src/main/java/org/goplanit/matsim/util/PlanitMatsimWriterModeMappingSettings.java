@@ -29,7 +29,7 @@ public abstract class PlanitMatsimWriterModeMappingSettings
       PlanitMatsimWriterModeMappingSettings.class.getCanonicalName());
 
   /** switches between pt (aggregate) and bus/train mode mapping. It also decides how trip chains in one direction are
-   * written: aggregate, a walk->bus->walk outbound chain of three trips collapses to one pt trip; disaggregate, the
+   * written: aggregate, a walk-bus-walk outbound chain of three trips collapses to one pt trip; disaggregate, the
    * plan keeps the three trips with an activity between each.
    */
   protected boolean useDisaggregateTransitModes = DEFAULT_USE_DISAGGREGATE_TRANSIT_MODES;
