@@ -1,0 +1,63 @@
+# The kind of these settings and the version of their keys
+planitMatsimWriterSettings: 1
+# --- standard ---
+# The country written for, by its full English name, such as Australia, whose projected coordinate reference system is
+# written in when destinationCrs is not given
+country: global
+# The coordinate reference system to write in, by its code, such as EPSG:28356; when not given, that of the country,
+# else that of the data read
+# destinationCrs:
+# The folder to write to, relative to this settings file
+# outputDirectory:
+# Write the MATSim files gzipped, adding .gz to their names
+writeAsGZip: true
+# --- uncommon ---
+# The pattern numbers are written with, such as #.###, as Java's DecimalFormat reads it
+decimalFormat: '#0.00######'
+intermodal:
+  # The settings of the writers held, each a settings file relative to this file, its keys, or a list of both
+  # --- standard ---
+  network:
+    # The settings of the network writer: a settings file relative to this file, its keys, or a list of both
+    # --- standard ---
+    # The name of the file to write, in the output directory, such as roads.xml
+    fileName: output_network
+    # The PLANit modes written to MATSim, each with the MATSim mode it is written as, such as BUS: pt; a mode not listed
+    # is not written
+    modeMappings: {BUS: pt, CAR: car, FERRY: pt, LIGHTRAIL: pt, TRAIN: pt}
+    # --- uncommon ---
+    # Also write a file with the detailed geometry of each link, taken from its PLANit geometry
+    generateDetailedLinkGeometryFile: false
+    # The shortest length written for a MATSim link, in metres
+    minimumLinkLengthMeters: 1.0
+    # Reduce the capacity of each MATSim link, the rate at which vehicles can leave it, by the effective capacity factor
+    # of its link segment at an intersection, such as 3,600 pcu/h with a green ratio of 0.44 written as 1,584 pcu/h
+    reduceLinkExitCapacityByEffectiveCapacityFactor: false
+    # Limit the speed written for each link to the lowest maximum speed of the modes allowed on it, when that is lower
+    restrictLinkSpeedBySupportedModes: false
+  # --- uncommon ---
+  ptServices:
+    # The settings of the public transport services writer: a settings file relative to this file, its keys, or a list
+    # of both
+    # --- standard ---
+    # The name of the file to write, in the output directory, such as roads.xml
+    fileName: output_transitschedule
+    # --- uncommon ---
+    # Make every transit route wait at each stop until its scheduled departure time
+    awaitDepartures: false
+  zoning:
+    # The settings of the zoning writer: a settings file relative to this file, its keys, or a list of both
+    # --- standard ---
+    # The name of the file to write, in the output directory, such as roads.xml
+    fileName: output_transitschedule
+    # Write the access to each stop as MATSim nodes and links; without it, stops not on the road network cannot be
+    # reached on foot in MATSim
+    writeTransferZoneAccess: true
+    # --- uncommon ---
+    # Write the files MATSim's matrix based public transport router needs
+    generateMatrixBasedPtRouterFiles: true
+    # Write every stop facility as blocking, so a vehicle stopping there holds up the traffic behind it
+    ptBlockingAtStopFacility: false
+    # The free speed written on the links giving access to the stops, in km/h, whatever the modes allowed, as these
+    # links stand for walking to and from a stop
+    transferZoneAccessSpeedKmH: 5.0

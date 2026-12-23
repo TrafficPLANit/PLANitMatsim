@@ -53,6 +53,17 @@ public class MatsimSettingsFilesTest {
   /** the folder of the settings files of each MATSim writer, absolute so a relative output directory resolves to one */
   private static final Path SETTINGS_DIR = Path.of("src", "test", "resources", "matsimyaml").toAbsolutePath();
 
+  /** the folder of the writers' full defaults files shipped in the jar */
+  private static final Path DEFAULTS_DIR =
+      Path.of("src", "main", "resources", "settings", "defaults", "converter", "writer").toAbsolutePath();
+
+  /**
+   * the file intermodal settings at their defaults write when their network writer alone gzips: a file for each of
+   * their nested settings, named in it
+   */
+  private static final Path INTERMODAL_NESTED_SETTINGS_IN_FILES =
+      SETTINGS_DIR.resolve("matsim_intermodal_writer_nested_settings_in_files.yaml");
+
   /** the header of the MATSim writer settings */
   private static final String HEADER = "planitMatsimWriterSettings: 1\n";
 
@@ -67,13 +78,13 @@ public class MatsimSettingsFilesTest {
   }
 
   /**
-   * The settings file of a MATSim writer at its global defaults
+   * The full defaults file of a MATSim writer, shipped in the jar: every key at its global default, as one file
    *
-   * @param writer the file is of, as its name has it, such as network or pt_services
+   * @param writer the file is of, as its name has it, such as network, pt_services or intermodal
    * @return the file
    */
-  private static Path globalDefaultsFileOf(String writer) {
-    return SETTINGS_DIR.resolve("matsim_" + writer + "_writer_global_defaults.yaml");
+  private static Path defaultsFileOf(String writer) {
+    return DEFAULTS_DIR.resolve("matsim_" + writer + "_writer_defaults.yaml");
   }
 
   /**
@@ -180,23 +191,26 @@ public class MatsimSettingsFilesTest {
   }
 
   /**
-   * For each writer, the settings at their defaults write the file of the global defaults, and so do settings made from
-   * it
+   * For each writer, the intermodal one included, the settings at their defaults write their full defaults file,
+   * shipped in the jar, as one file, and so do settings made from it
    */
   @Test
   public void fileWrittenBySettingsAtTheirDefaults() throws IOException {
     SettingsYamlAssertionUtils.assertFileWrittenBySettingsAtTheirDefaults(
         MatsimNetworkWriterSettings::createFromYaml, new MatsimNetworkWriterSettings(),
-        globalDefaultsFileOf("network"), tempDir);
+        defaultsFileOf("network"), tempDir);
     SettingsYamlAssertionUtils.assertFileWrittenBySettingsAtTheirDefaults(
         MatsimZoningWriterSettings::createFromYaml, new MatsimZoningWriterSettings(),
-        globalDefaultsFileOf("zoning"), tempDir);
+        defaultsFileOf("zoning"), tempDir);
     SettingsYamlAssertionUtils.assertFileWrittenBySettingsAtTheirDefaults(
         MatsimPtServicesWriterSettings::createFromYaml, new MatsimPtServicesWriterSettings(),
-        globalDefaultsFileOf("pt_services"), tempDir);
+        defaultsFileOf("pt_services"), tempDir);
     SettingsYamlAssertionUtils.assertFileWrittenBySettingsAtTheirDefaults(
         MatsimDiscreteDemandsWriterSettings::createFromYaml,
-        new MatsimDiscreteDemandsWriterSettings(), globalDefaultsFileOf("discrete_demands"), tempDir);
+        new MatsimDiscreteDemandsWriterSettings(), defaultsFileOf("discrete_demands"), tempDir);
+    SettingsYamlAssertionUtils.assertFileWrittenBySettingsAtTheirDefaults(
+        MatsimIntermodalWriterSettings::createFromYaml,
+        new MatsimIntermodalWriterSettings(), defaultsFileOf("intermodal"), tempDir.resolve("intermodal"));
   }
 
   /**
@@ -257,7 +271,7 @@ public class MatsimSettingsFilesTest {
     var file = tempDir.resolve("intermodal.yaml");
     settings.writeToYamlFile(file, SettingsFileContentType.ALL_KEYS, true);
 
-    assertEquals(Files.readAllLines(globalDefaultsFileOf("intermodal")), Files.readAllLines(file));
+    assertEquals(Files.readAllLines(INTERMODAL_NESTED_SETTINGS_IN_FILES), Files.readAllLines(file));
     assertNestedSettingsWrittenAsOnTheirOwn(MatsimZoningWriterSettings::createFromYaml,
         "zoning", file.resolveSibling("intermodal_zoning.yaml"));
     assertNestedSettingsWrittenAsOnTheirOwn(MatsimPtServicesWriterSettings::createFromYaml,
